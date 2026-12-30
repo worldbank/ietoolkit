@@ -17,6 +17,7 @@ qui {
         userinfo           ///
         report             ///
         report(string)     ///
+        check(string)      ///
                            ///
 		/* dev tools*/         ///
         debug              ///
@@ -148,6 +149,13 @@ qui {
 		}
 	}
 
+	***************
+	* Check input tests
+
+  parse_check_option , `check'
+  local c_varlabels `r(c_varlabels)'
+  local c_missing   `r(c_missing)'
+
 /*******************************************************************************
 	  ID variables
 *******************************************************************************/
@@ -186,6 +194,14 @@ qui {
 
 	* Document ID var in data set notes
 	notes: ID = `idvars'
+
+/*******************************************************************************
+	  Extra data checks
+*******************************************************************************/
+
+	if !missing("`c_varlabels'`c_missing'") {
+    run_data_checks , varlabels(`c_varlabels') missing(`c_missing') `debug'
+  }
 
 /*******************************************************************************
 		Optimize storage on disk
@@ -376,6 +392,80 @@ cap program drop parse_report_option
             return local r_ext "`pathext'"
        }
    }
+end
+
+cap program drop parse_check_option
+    program      parse_check_option , rclass
+
+    cap syntax , [varlabels MISSing(numlist missingokay)]
+    if _rc {
+      local input = strtrim(subinstr(`"`0'"', ",", "", 1))
+      noi di as error `"{phang}The input in {input:check(`input')} is not valid. Only {input:varlabels} and {input:missing(numlist)} are allowed, where {it:numlist} is a list of numbers, for example {input:check(varlabels missing(-99 -888))}.{p_end}"'
+      error 198
+    }
+
+    if !missing("`varlabels'") return local c_varlabels "varlabels"
+    if !missing("`missing'")   return local c_missing   "`missing'"
+end
+
+// Run extra data checks requested in option check() ---------------------------
+
+cap program drop run_data_checks
+    program      run_data_checks
+
+    syntax , [varlabels(string) missing(string) debug]
+
+  qui {
+    local check_failed 0
+
+    * Test that all variables have variable labels
+    if !missing("`varlabels'") {
+      local nolabel_vars ""
+      foreach var of varlist _all {
+        if missing(`"`: variable label `var''"') local nolabel_vars "`nolabel_vars' `var'"
+      }
+      local nolabel_vars = trim("`nolabel_vars'")
+
+      if !missing("`nolabel_vars'") {
+        noi di as error "{phang}Option {input:check(varlabels)} was used, but the following variable(s) do not have a variable label: {input:`nolabel_vars'}.{p_end}"
+        noi di ""
+        local check_failed 1
+      }
+    }
+
+    * Test that no variable includes any of the values listed in missing()
+    if !missing("`missing'") {
+      ds, has(type numeric)
+      local num_vars `r(varlist)'
+      ds, has(type string)
+      local str_vars `r(varlist)'
+
+      foreach val of local missing {
+        local val_vars ""
+
+        foreach var of local num_vars {
+          count if `var' == `val' | `var' == float(`val')
+          if r(N) > 0 local val_vars "`val_vars' `var'"
+        }
+        foreach var of local str_vars {
+          count if strtrim(`var') == "`val'"
+          if r(N) > 0 local val_vars "`val_vars' `var'"
+        }
+
+        local val_vars = trim("`val_vars'")
+        if !missing("`val_vars'") {
+          noi di as error "{phang}Option {input:check(missing())} was used, but the value {input:`val'} was found in the following variable(s): {input:`val_vars'}.{p_end}"
+          noi di ""
+          local check_failed 1
+        }
+      }
+    }
+
+    if `check_failed' {
+      noi di as error "{phang}The data was not saved as it did not pass the checks specified in option {input:check()}.{p_end}"
+      error 459
+    }
+  }
 end
 
 // Write variable report -------------------------------------------------------

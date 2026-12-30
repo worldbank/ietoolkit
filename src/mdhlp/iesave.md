@@ -4,7 +4,7 @@ __iesave__ - applies best practices before saving data, with option to save meta
 
 # Syntax
 
-__iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_) [ __replace__ __userinfo__ __report__(_report_options_) ]
+__iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_) [ __replace__ __userinfo__ __report__(_report_options_) __check__(_check_options_) ]
 
 ## Save options:
 
@@ -15,6 +15,7 @@ __iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_)
 | __replace__ | Replace the data file if it already exits |
 | __userinfo__ | Include user info in meta data |
 | __report__(_report_options_)  | Save a report with meta data about the data to disk. See below for opt |
+| __check__(_check_options_)  | Run extra checks on the data before saving. See below for opt |
 
 ## Report options:
 
@@ -26,6 +27,15 @@ These options are only to be used inside __report()__
 | __replace__ | Replace report file if it already exists |
 | __csv__ | Create the report in csv format instead of markdown |
 | __noalpha__ | Order the variables in the report as in the data set and not alphabetically |
+
+## Check options:
+
+These options are only to be used inside __check()__
+
+| _options_ | Description |
+|-----------|-------------|
+| __varlabels__ | Check that all variables have a variable label |
+| __missing__(_numlist_) | Check that no variable includes any of the values in _numlist_ |
 
 # Description
 
@@ -67,6 +77,14 @@ __csv__ is used to specify that the report should be created in CSV format inste
 __noalpha__ is used to list the variables in the tables in the report in the same order as the sort order of the data set.The default is to sort the variables alphabetically.
 
 
+## Check options:
+
+These options are only to be used inside __check()__. If any of the checks fail, then __iesave__ lists all the variables that failed each check and throws an error without saving the data.
+
+__varlabels__ is used to check that all variables in the data set have a variable label.
+
+__missing__(_numlist_) is used to check that no variable in the data set includes any of the values listed in _numlist_ (see `help numlist`), for example __missing(-99 -888 -999)__. Stata missing values are also allowed, for example __missing(.a)__. This is useful to make sure that survey codes for missing values, such as _-99_ for "Don't know" or _-888_ for "Refused to answer", have been replaced with Stata missing values (for example extended missing values __.d__ or __.r__) before the data is saved. Numeric variables are checked for the values in _numlist_, and string variables are checked for values that are exactly equal to the values in _numlist_ (ignoring leading and trailing spaces).
+
 # Examples
 
 ## Example 1
@@ -103,6 +121,18 @@ iesave "`myfolder'/data2.dta", replace ///
   report(path("`myfolder'/reports/data-report.csv") replace)
 ```
 
+
+## Example 4
+
+This example is similar to example 1, but before saving the data it also checks that all variables have a variable label and that no variable includes the values -99 or -888.
+
+```
+sysuse auto, clear
+local myfolder "/path/to/folder"
+iesave "`myfolder'/data1.dta", replace ///
+  idvars(make) version(15)                ///
+  check(varlabels missing(-99 -888))
+```
 
 # Feedback, bug reports and contributions
 

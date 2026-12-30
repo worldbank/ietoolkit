@@ -35,4 +35,35 @@
     * Test basic case of the command iesave
     iesave
 
+    local savefile "`testfldr'/dev-env/iesave_test.dta"
+
+    * Test option check(varlabels)
+    sysuse auto, clear
+    iesave "`savefile'", idvars(make) version(15) replace check(varlabels)
+
+    label var price ""
+    cap iesave "`savefile'", idvars(make) version(15) replace check(varlabels)
+    assert _rc == 459
+
+    * Test option check(missing())
+    sysuse auto, clear
+    iesave "`savefile'", idvars(make) version(15) replace check(missing(-99 -888))
+
+    replace rep78 = -99 in 1
+    cap iesave "`savefile'", idvars(make) version(15) replace check(missing(-99 -888))
+    assert _rc == 459
+
+    sysuse auto, clear
+    gen str_miss = "-888" in 1
+    label var str_miss "String with missing code"
+    cap iesave "`savefile'", idvars(make) version(15) replace check(missing(-99 -888))
+    assert _rc == 459
+
+    * Test invalid input in check()
+    sysuse auto, clear
+    cap iesave "`savefile'", idvars(make) version(15) replace check(missing(abc))
+    assert _rc == 198
+    cap iesave "`savefile'", idvars(make) version(15) replace check(foo)
+    assert _rc == 198
+
     // Add more tests here...
