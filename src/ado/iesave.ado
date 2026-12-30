@@ -184,8 +184,15 @@ qui {
 		isid `idvars'
 	}
 
-	* Document ID var in data set notes
-	notes: ID = `idvars'
+	* Document ID var in data set notes, unless that note already exists
+	local id_note_exists 0
+	local n_notes : char _dta[note0]
+	if !missing("`n_notes'") {
+		forvalues i = 1/`n_notes' {
+			if `"`: char _dta[note`i']'"' == "ID = `idvars'" local id_note_exists 1
+		}
+	}
+	if !`id_note_exists' notes: ID = `idvars'
 
 /*******************************************************************************
 		Optimize storage on disk
