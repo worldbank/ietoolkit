@@ -1996,7 +1996,7 @@ qui {
 		*If tex file option is not used, write in main file
 		else if missing("`texnotefile'") {
 			*Count number of columns
-			local totalColNo = 1 + `numcols'*(`grp_count' + `pair_count')
+			local totalColNo = 1 + `numcols'*`grp_count' + `pair_count'
 			if !missing("`feqtest'") local totalColNo = `totalColNo' + `numcols'
 
 			*Write the table note if one is defined

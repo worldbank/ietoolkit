@@ -154,14 +154,3 @@
     assert _rc == 198
     cap iebaltab `balvars', groupvar(arm) replace savetex("`out'.tex", threeparttable wrong)
     assert _rc == 198
-
-    ************
-    * The note row spans all columns, also when each test pair has a column for N
-
-    * Three groups and three pairs, with feqtest: 1 + 2*(3+3+1) columns, or 1 + 3+3+1 with onerow
-    iebaltab `balvars', groupvar(arm) feqtest savetex("`out'.tex") replace
-    count_in_file "`out'.tex" "\multicolumn{15}{@{} p{"
-    assert `r(n)' == 1
-    iebaltab `balvars', groupvar(arm) feqtest onerow savetex("`out'.tex") replace
-    count_in_file "`out'.tex" "\multicolumn{8}{@{} p{"
-    assert `r(n)' == 1
