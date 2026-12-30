@@ -85,7 +85,7 @@ will test for differences across the categories in {bf:groupvar}({it:varname}).
 {synopt: {bf:browse}}View table in the data browser{p_end}
 {synopt: {bf:{ul:savex}lsx}({it:filename})}Save table to Excel file on disk{p_end}
 {synopt: {bf:{ul:savec}sv}({it:filename})}Save table to csv-file on disk{p_end}
-{synopt: {bf:{ul:savet}ex}({it:filename})}Save table to LaTeX file on disk{p_end}
+{synopt: {bf:{ul:savet}ex}({it:filename} [, {bf:booktabs}])}Save table to LaTeX file on disk, optionally using rules from the LaTeX package {inp:booktabs}{p_end}
 {synopt: {bf:texnotefile}({it:filename})}Save table note in a separate LaTeX file on disk{p_end}
 {synopt: {bf:replace}}Replace file on disk if the file already exists{p_end}
 {synoptline}
@@ -343,7 +343,14 @@ Note that this overwrites data in memory.
 {pstd}{bf:{ul:savec}sv}({it:filename}) exports the table to a comma separated (.csv) file and saves it on disk.
 {p_end}
 
-{pstd}{bf:{ul:savet}ex}({it:filename}) exports the table to a LaTeX (.tex) file and saves it on disk.
+{pstd}{bf:{ul:savet}ex}({it:filename} [, {bf:booktabs}]) exports the table to a LaTeX (.tex) file and saves it on disk.
+The suboption {inp:booktabs} formats the table using the LaTeX package {inp:booktabs},
+similarly to the option with the same name in {inp:esttab}.
+The horizontal lines are then created with
+{inp:\toprule}, {inp:\midrule} and {inp:\bottomrule} instead of {inp:\hline},
+and balance variables are separated with {inp:\addlinespace}.
+The main LaTeX file that imports the table must include {inp:\usepackage{c -(}booktabs{c )-}}.
+This is added automatically if option {inp:texdocument} is used.
 {p_end}
 
 {pstd}{bf:texnotefile}({it:filename}) exports the table note in a separate LaTeX file on disk.

@@ -64,7 +64,7 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __browse__ | View table in the data browser |
 | __**savex**lsx__(_filename_) | Save table to Excel file on disk |
 | __**savec**sv__(_filename_) | Save table to csv-file on disk |
-| __**savet**ex__(_filename_) | Save table to LaTeX file on disk |
+| __**savet**ex__(_filename_ [, __booktabs__]) | Save table to LaTeX file on disk, optionally using rules from the LaTeX package `booktabs` |
 | __texnotefile__(_filename_) | Save table note in a separate LaTeX file on disk |
 | __replace__ | Replace file on disk if the file already exists |
 
@@ -292,7 +292,14 @@ __**savex**lsx__(_filename_) exports the table to an Excel (.xsl/.xlsx) file and
 
 __**savec**sv__(_filename_) exports the table to a comma separated (.csv) file and saves it on disk.
 
-__**savet**ex__(_filename_) exports the table to a LaTeX (.tex) file and saves it on disk.
+__**savet**ex__(_filename_ [, __booktabs__]) exports the table to a LaTeX (.tex) file and saves it on disk.
+The suboption `booktabs` formats the table using the LaTeX package `booktabs`,
+similarly to the option with the same name in `esttab`.
+The horizontal lines are then created with
+`\toprule`, `\midrule` and `\bottomrule` instead of `\hline`,
+and balance variables are separated with `\addlinespace`.
+The main LaTeX file that imports the table must include `\usepackage{booktabs}`.
+This is added automatically if option `texdocument` is used.
 
 __texnotefile__(_filename_) exports the table note in a separate LaTeX file on disk.
 When this option is used, no note is included in the `savetex()` file.
