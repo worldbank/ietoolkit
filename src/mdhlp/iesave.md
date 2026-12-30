@@ -4,7 +4,7 @@ __iesave__ - applies best practices before saving data, with option to save meta
 
 # Syntax
 
-__iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_) [ __replace__ __userinfo__ __report__(_report_options_) ]
+__iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_) [ __replace__ __userinfo__ __report__(_report_options_) __**dict**ionary__(_md_|_csv_) ]
 
 ## Save options:
 
@@ -15,6 +15,7 @@ __iesave__ filename, __**id**vars__(_varlist_) __**v**ersion__(_version_number_)
 | __replace__ | Replace the data file if it already exits |
 | __userinfo__ | Include user info in meta data |
 | __report__(_report_options_)  | Save a report with meta data about the data to disk. See below for opt |
+| __**dict**ionary__(_format_)  | Save a data dictionary, where _format_ is __md__ or __csv__ |
 
 ## Report options:
 
@@ -51,6 +52,8 @@ __**v**ersion__(_stata_version_) is used to specify which __.dta__ version shoul
 __replace__ overwrites the data file if it already exits.  If applicable and unless __reportpath()__ is used, this also applies to the report file.
 
 __userinfo__ includes user information - user name __c(username)__ and computer name __c(hostname)__ - in the meta data.By default, this information is omitted for privacy reasons.  This applies both to meta data saved to char values and, when applicable, meta data saved in the report.
+
+__**dict**ionary__(_md_|_csv_) is used to save a data dictionary in markdown (__md__) or csv (__csv__) format. The dictionary is saved in the same folder as the data file, using the same name as the data file followed by ___dictionary__, for example __data_dictionary.md__. The option __replace__ also applies to the dictionary file.  The dictionary starts with a header with the number of observations, the key (the ID variable(s) in __idvars()__), the time and date the data was saved, the dataset notes (see `help notes`) and, if the option __userinfo__ is used, the username. It then lists each variable with its name, its type, its variable label, its value labels and its variable notes. The type is __Text__ for string variables, __Categorical__ for numeric variables with a value label attached, and __Continuous__ for all other numeric variables (including dates). For categorical variables, all values and labels defined in the value label are listed, whether or not they are used in the data.
 
 __report__(_report_options_) is used to create a report with meta data. The default is to save the report in markdown format in the same location as the data file using the same name as the data file but with __.md__ as the file extension. See below for report_options that can be used to change any of the default behavior. Either __report()__ or __report__ can be used when keeping all default behavior.
 
@@ -103,6 +106,17 @@ iesave "`myfolder'/data2.dta", replace ///
   report(path("`myfolder'/reports/data-report.csv") replace)
 ```
 
+
+## Example 4
+
+This example is similar to example 1, but it also saves a data dictionary in markdown format to __data1_dictionary.md__.
+
+```
+sysuse auto, clear
+local myfolder "/path/to/folder"
+iesave "`myfolder'/data1.dta", replace ///
+  idvars(make) version(15) dictionary(md)
+```
 
 # Feedback, bug reports and contributions
 

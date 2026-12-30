@@ -35,4 +35,22 @@
     * Test basic case of the command iesave
     iesave
 
+    local savefile "`testfldr'/dev-env/iesave_test.dta"
+
+    * Test option dictionary()
+    sysuse auto, clear
+    iesave "`savefile'", idvars(make) version(15) replace dictionary(md)
+    confirm file "`testfldr'/dev-env/iesave_test_dictionary.md"
+    iesave "`savefile'", idvars(make) version(15) replace dictionary(csv) userinfo
+    confirm file "`testfldr'/dev-env/iesave_test_dictionary.csv"
+
+    * Dictionary already exists and replace is not used
+    cap erase "`savefile'"
+    cap iesave "`savefile'", idvars(make) version(15) dictionary(md)
+    assert _rc == 602
+
+    * Invalid input in dictionary()
+    cap iesave "`savefile'", idvars(make) version(15) replace dictionary(txt)
+    assert _rc == 198
+
     // Add more tests here...

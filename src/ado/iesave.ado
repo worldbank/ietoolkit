@@ -17,6 +17,7 @@ qui {
         userinfo           ///
         report             ///
         report(string)     ///
+        DICTionary(string) ///
                            ///
 		/* dev tools*/         ///
         debug              ///
@@ -148,6 +149,27 @@ qui {
 		}
 	}
 
+	***************
+	* Dictionary input tests
+
+	if !missing(`"`dictionary'"') {
+    local dict_ext = lower(strtrim(`"`dictionary'"'))
+    if !inlist("`dict_ext'", "md", "csv") {
+      noi di as error `"{phang}The input in {input:dictionary(`dictionary')} is not valid. Only {input:dictionary(md)} or {input:dictionary(csv)} are allowed.{p_end}"'
+      error 198
+    }
+
+    * Save the dictionary in the same folder as the data file
+    local dict_path = subinstr("`dta_path'", ".dta", "_dictionary.`dict_ext'", 1)
+
+		*Test if replace is used if the file already exist
+		cap confirm file "`dict_path'"
+		if (_rc == 0 & missing("`replace'")) {
+      noi di as error `"{phang}The dictionary file [`dict_path'] already exists, use the option {input:replace} if you want to overwrite this file.{p_end}"'
+			error 602
+		}
+	}
+
 /*******************************************************************************
 	  ID variables
 *******************************************************************************/
@@ -270,6 +292,23 @@ qui {
             alpha(`r_alpha')         ///
             `r_replace'              ///
             `debug'
+
+/*******************************************************************************
+		Save dictionary
+*******************************************************************************/
+
+	if !missing("`dict_ext'") {
+
+		* Only include the user name if option userinfo is used
+		if !missing("`userinfo'") local dict_user "`user'"
+
+		tempfile dict_tmp
+		mata: iesave_write_dictionary(st_local("dict_tmp"), st_local("dict_ext"), ///
+		  st_local("N"), st_local("idvars"), st_local("timesave"), st_local("dict_user"))
+
+		copy "`dict_tmp'" "`dict_path'", replace
+		noi di `"{phang}Data dictionary saved to {browse "`dict_path'":`dict_path'}{p_end}"'
+	}
 
 /*******************************************************************************
 		Save data
@@ -843,3 +882,127 @@ end
 
 
 ********************************************************************************
+
+// Write data dictionary -------------------------------------------------------
+
+cap mata mata drop iesave_write_dictionary()
+cap mata mata drop iesave_dict_notes()
+cap mata mata drop iesave_dict_row()
+cap mata mata drop iesave_dict_cell()
+
+mata:
+
+// Write the data dictionary to file, in either md or csv format
+void iesave_write_dictionary(string scalar file, string scalar ext,
+                             string scalar N, string scalar key,
+                             string scalar time, string scalar user)
+{
+  real scalar      fh, md, k, i, j
+  string scalar    sep, vallab, type, labelbook
+  string colvector notes, text
+  real colvector   values
+
+  md  = (ext == "md")
+  sep = (md ? "<br>" : "; ")
+  fh  = fopen(file, "w")
+
+  // Header
+  notes = iesave_dict_notes("_dta")
+  if (md) {
+    fput(fh, "# Data dictionary")
+    fput(fh, "")
+    fput(fh, "- **Number of observations:** " + N)
+    fput(fh, "- **Key:** " + key)
+    fput(fh, "- **Saved at:** " + time)
+    if (user != "") fput(fh, "- **Saved by:** " + user)
+    if (rows(notes) == 0) fput(fh, "- **Dataset notes:** None")
+    else {
+      fput(fh, "- **Dataset notes:**")
+      for (i = 1; i <= rows(notes); i++) fput(fh, "  " + strofreal(i) + ". " + notes[i])
+    }
+  }
+  else {
+    fput(fh, iesave_dict_row(("Number of observations", N), md))
+    fput(fh, iesave_dict_row(("Key", key), md))
+    fput(fh, iesave_dict_row(("Saved at", time), md))
+    if (user != "") fput(fh, iesave_dict_row(("Saved by", user), md))
+    for (i = 1; i <= rows(notes); i++) {
+      fput(fh, iesave_dict_row(("Dataset note " + strofreal(i), notes[i]), md))
+    }
+  }
+  fput(fh, "")
+
+  // Variables table
+  fput(fh, iesave_dict_row(("Variable", "Type", "Label", "Value labels", "Notes"), md))
+  if (md) fput(fh, "|---|---|---|---|---|")
+
+  k = st_nvar()
+  for (j = 1; j <= k; j++) {
+
+    // Type and labelbook
+    vallab    = st_varvaluelabel(j)
+    labelbook = ""
+    type      = "Continuous"
+    if (st_isstrvar(j)) type = "Text"
+    else if (vallab != "") {
+      if (st_vlexists(vallab)) type = "Categorical"
+    }
+    if (type == "Categorical") {
+      st_vlload(vallab, values, text)
+      for (i = 1; i <= rows(values); i++) {
+        labelbook = labelbook + (i > 1 ? sep : "") + strofreal(values[i]) + " = " + text[i]
+      }
+    }
+
+    // Variable notes
+    notes = iesave_dict_notes(st_varname(j))
+    if (rows(notes) > 0) notes = invtokens(notes', sep)
+    else                 notes = ""
+
+    fput(fh, iesave_dict_row((st_varname(j), type, st_varlabel(j), labelbook, notes), md))
+  }
+
+  fclose(fh)
+}
+
+// Return the notes (see help notes) stored in the chars of a variable or _dta
+string colvector iesave_dict_notes(string scalar name)
+{
+  real scalar      n, i
+  string scalar    note
+  string colvector notes
+
+  notes = J(0, 1, "")
+  n = strtoreal(st_global(name + "[note0]"))
+  if (n >= .) return(notes)
+
+  for (i = 1; i <= n; i++) {
+    note = st_global(name + "[note" + strofreal(i) + "]")
+    if (note != "") notes = notes \ note
+  }
+  return(notes)
+}
+
+// Combine cells into one row of the table
+string scalar iesave_dict_row(string rowvector cells, real scalar md)
+{
+  real scalar   i
+  string scalar row
+
+  row = ""
+  for (i = 1; i <= cols(cells); i++) {
+    row = row + (i > 1 ? (md ? " | " : ",") : "") + iesave_dict_cell(cells[i], md)
+  }
+  if (md) row = "| " + row + " |"
+  return(row)
+}
+
+// Escape characters that would break the md table or csv format
+string scalar iesave_dict_cell(string scalar cell, real scalar md)
+{
+  cell = subinstr(subinstr(cell, char(13), " "), char(10), " ")
+  if (md) return(subinstr(cell, "|", "\|"))
+  return(char(34) + subinstr(cell, char(34), char(34) + char(34)) + char(34))
+}
+
+end
