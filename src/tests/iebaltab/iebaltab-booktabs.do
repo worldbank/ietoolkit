@@ -32,7 +32,7 @@
     ************************
     * Run tests
 
-    * Tests for LaTeX format: savetex() suboption booktabs
+    * Tests for LaTeX format: savetex() suboptions booktabs and threeparttable
 
     sysuse auto, clear
     gen byte arm = mod(_n, 3)
@@ -117,4 +117,40 @@
     cap iebaltab `balvars', groupvar(arm) replace savetex("", booktabs)
     assert _rc == 198
     cap iebaltab `balvars', groupvar(arm) replace savetex("`out'.tex") booktabs
+    assert _rc == 198
+
+    ************
+    * threeparttable: the note is in tablenotes, after the end of the tabular
+
+    iebaltab `balvars', groupvar(arm) texdocument savetex("`out'.tex", threeparttable) replace
+    foreach test in "\begin{threeparttable} 1" "\end{threeparttable} 1" "\end{tabular} 1" ///
+                    "\begin{tablenotes}[flushleft]\footnotesize 1" "\end{tablenotes} 1"   ///
+                    "\usepackage{threeparttable} 1" "\textwidth} 1" "\toprule 0" {
+        gettoken string expected : test
+        count_in_file "`out'.tex" "`string'"
+        assert `r(n)' == `expected'
+    }
+
+    * Both suboptions, in any order, and without a note
+    foreach subopts in "booktabs threeparttable" "threeparttable booktabs" {
+        iebaltab `balvars', groupvar(arm) nonote savetex("`out'.tex", `subopts') replace
+        foreach test in "\toprule 1" "\begin{threeparttable} 1" "\end{threeparttable} 1" ///
+                        "\end{tabular} 1" "tablenotes 0" {
+            gettoken string expected : test
+            count_in_file "`out'.tex" "`string'"
+            assert `r(n)' == `expected'
+        }
+    }
+
+    * Not used by default
+    iebaltab `balvars', groupvar(arm) nonote addnote("A note") savetex("`out'.tex", booktabs) replace
+    count_in_file "`out'.tex" "threeparttable"
+    assert `r(n)' == 0
+
+    * Options that set the note width or location cannot be combined with threeparttable
+    cap iebaltab `balvars', groupvar(arm) replace savetex("`out'.tex", threeparttable) texnotewidth(.8)
+    assert _rc == 198
+    cap iebaltab `balvars', groupvar(arm) replace savetex("`out'.tex", threeparttable) texnotefile("`out'_n.tex")
+    assert _rc == 198
+    cap iebaltab `balvars', groupvar(arm) replace savetex("`out'.tex", threeparttable wrong)
     assert _rc == 198

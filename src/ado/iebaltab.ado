@@ -436,21 +436,32 @@ qui {
 			local savexlsx "`r(filepath)'"
 		}
 		if !missing(`"`savetex'"') {
-			* Separate the file path from the suboption: savetex("file.tex", booktabs)
+			* Separate the file path from the suboptions: savetex("file.tex", booktabs threeparttable)
 			gettoken texpath   texsubopt : savetex   , parse(",")
 			gettoken tex_comma texsubopt : texsubopt , parse(",")
 			local savetex   = trim(`"`texpath'"')
 			local tex_comma = trim(`"`tex_comma'"')
-			local booktabs  = trim(`"`texsubopt'"')
+			local tex_allowed    "booktabs threeparttable"
+			local tex_wrong      : list texsubopt - tex_allowed
+			local booktabs       "booktabs"
+			local booktabs       : list booktabs & texsubopt
+			local threeparttable "threeparttable"
+			local threeparttable : list threeparttable & texsubopt
 
 			if `"`savetex'"' == "," | (missing(`"`savetex'"') & !missing(`"`tex_comma'"')) {
 				noi display as error "{phang}No file name was specified in option {input:savetex()}.{p_end}"
 				error 198
 			}
-			if !inlist(`"`tex_comma'"', "", ",") | !inlist(`"`booktabs'"', "", "booktabs") {
-				noi display as error `"{phang}Option {input:savetex()} is incorrectly specified. The syntax is {input:savetex("filename" [, booktabs])}, where the file name must be enclosed in quotes if it includes a comma.{p_end}"'
+			if !inlist(`"`tex_comma'"', "", ",") | !missing(`"`tex_wrong'"') {
+				noi display as error `"{phang}Option {input:savetex()} is incorrectly specified. The syntax is {input:savetex("filename" [, booktabs threeparttable])}, where the file name must be enclosed in quotes if it includes a comma.{p_end}"'
 				error 198
 			}
+		}
+		* LaTeX's threeparttable environment sets the width of the note, and the note
+		* must be in the same file as the table
+		if !missing("`threeparttable'") & !missing("`texnotewidth'`texnotefile'") {
+			noi display as error "{phang}Options {input:texnotewidth()} and {input:texnotefile()} may not be used in combination with suboption {input:threeparttable} in option {input:savetex()}.{p_end}"
+			error 198
 		}
 		if !missing("`savetex'") {
 			test_parse_file_input, filepath(`savetex') allowedformats(".tex") defaultformat(".tex") option("savetex")
@@ -1168,7 +1179,7 @@ qui {
 		*Export to tex format
 		if !missing("`savetex'") {
 			noi export_tex ,  texfile("`savetex'") ///
-				rmat(`rmat') fmat(`fmat') pairs(`TEST_PAIR_CODES') `texdocument' `booktabs' ///
+				rmat(`rmat') fmat(`fmat') pairs(`TEST_PAIR_CODES') `texdocument' `booktabs' `threeparttable' ///
 				texcaption("`texcaption'") starlevels("`starlevels'") ///
 				texlabel("`texlabel'") texcolwidth("`texcolwidth'") ///
         texnotewidth("`texnotewidth'") texnotefile("`texnotefile'")  ///
@@ -1540,7 +1551,7 @@ qui {
 	ntitle(string) cl_used(string) ///
 	stats_string(string) starlevels(string) ///
 	texdocument texcaption(string) texnotewidth(string) ///
-	texlabel(string) texcolwidth(string) booktabs onerow total feqtest ftest ///
+	texlabel(string) texcolwidth(string) booktabs threeparttable onerow total feqtest ftest ///
 	order_grp_codes(numlist) diformat(string) ///
 	row_lbls(string) col_lbls(string) tot_lbl(string) ///
 	replace texnotefile(string) userinput(string)]
@@ -1610,6 +1621,7 @@ qui {
 			"\usepackage[utf8]{inputenc}" _n ///
 			"\usepackage{adjustbox}" _n
 		if !missing("`booktabs'") file write `texhandle' "\usepackage{booktabs}" _n
+		if !missing("`threeparttable'") file write `texhandle' "\usepackage{threeparttable}" _n
 		file write `texhandle' ///
 			"% ----- End of preamble " _n _n ///
 			" \begin{document}" _n _n ///
@@ -1656,6 +1668,7 @@ qui {
 
 	*Write tabular environment header
 	file open  `texhandle' using "`textmpfile'", text write append
+	if !missing("`threeparttable'") file write `texhandle' "\begin{threeparttable}" _n
 	file write `texhandle' ///
 		"\begin{tabular}{@{\extracolsep{5pt}}`colstring'}" _n ///
 		"`top_rule'" _n
@@ -1970,8 +1983,18 @@ qui {
 		local note : subinstr local note "\$" "\\\$" , all
 
 
+		* With threeparttable, the note is written after the tabular environment
+		if !missing("`threeparttable'") {
+			file open  `texhandle' using "`textmpfile'", text write append
+			file write `texhandle' "\end{tabular}" _n ///
+				"\begin{tablenotes}[flushleft]\footnotesize" _n ///
+				`"\item `note'"' _n ///
+				"\end{tablenotes}" _n
+			file close `texhandle'
+		}
+
 		*If tex file option is not used, write in main file
-		if missing("`texnotefile'") {
+		else if missing("`texnotefile'") {
 			*Count number of columns
 			local totalColNo = 1 + `numcols'*`grp_count' + `pair_count'
 			if !missing("`feqtest'") local totalColNo = `totalColNo' + `numcols'
@@ -2004,7 +2027,8 @@ qui {
 
 	* Close tex environments
 	file open  `texhandle' using "`textmpfile'", text write append
-	file write `texhandle' _n "\end{tabular}" _n
+	if missing("`threeparttable'") | missing(`"`note'"') file write `texhandle' _n "\end{tabular}" _n
+	if !missing("`threeparttable'") file write `texhandle' "\end{threeparttable}" _n
 	if !missing("`texdocument'") file write `texhandle' "\end{adjustbox}" _n "\end{table}" _n "\end{document}" _n
 	file close `texhandle'
 
