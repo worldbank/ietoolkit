@@ -774,6 +774,14 @@ cap program drop top_count
 
 	if !missing("`debug'") noi di "Entering top_count subcommand"
 
+	* A variable that is missing in every observation has no levels to count,
+	* and collapse would fail with r(2000) "no observations"
+	qui count if !missing(`varlist')
+	if r(N) == 0 {
+		return local top_count ""
+		exit
+	}
+
 	preserve
 
 		* Count number of observations per level

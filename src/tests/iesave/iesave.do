@@ -35,4 +35,14 @@
     * Test basic case of the command iesave
     iesave
 
+    local savefile "`testfldr'/dev-env/iesave_test.dta"
+
+    * Test report with a labeled variable that is missing in every observation
+    * (used to fail with r(2000) "no observations" when computing the top count)
+    sysuse auto, clear
+    gen all_missing = .
+    label values all_missing origin
+    label var all_missing "Labeled, all missing"
+    iesave "`savefile'", idvars(make) version(15) replace report
+
     // Add more tests here...
