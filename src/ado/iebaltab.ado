@@ -31,7 +31,7 @@ qui {
         addnote(string) nonote                                          ///
 			                                                                  ///
 				/*Export and restore*/                                          ///
-				BRowse SAVEXlsx(string) SAVECsv(string) SAVETex(string)         ///
+				BRowse SAVEXlsx(string) SAVECsv(string) SAVETex(string asis)    ///
 				texnotefile(string) REPLACE                                     ///
 				                                                                ///
 				/*LaTeX options*/     				                                  ///
@@ -434,6 +434,34 @@ qui {
 		if !missing("`savexlsx'") {
 			test_parse_file_input, filepath(`savexlsx') allowedformats(".xlsx .xls") defaultformat(".xlsx") option("savexlsx")
 			local savexlsx "`r(filepath)'"
+		}
+		if !missing(`"`savetex'"') {
+			* Separate the file path from the suboptions: savetex("file.tex", booktabs threeparttable)
+			gettoken texpath   texsubopt : savetex   , parse(",")
+			gettoken tex_comma texsubopt : texsubopt , parse(",")
+			local savetex   = trim(`"`texpath'"')
+			local tex_comma = trim(`"`tex_comma'"')
+			local tex_allowed    "booktabs threeparttable"
+			local tex_wrong      : list texsubopt - tex_allowed
+			local booktabs       "booktabs"
+			local booktabs       : list booktabs & texsubopt
+			local threeparttable "threeparttable"
+			local threeparttable : list threeparttable & texsubopt
+
+			if `"`savetex'"' == "," | (missing(`"`savetex'"') & !missing(`"`tex_comma'"')) {
+				noi display as error "{phang}No file name was specified in option {input:savetex()}.{p_end}"
+				error 198
+			}
+			if !inlist(`"`tex_comma'"', "", ",") | !missing(`"`tex_wrong'"') {
+				noi display as error `"{phang}Option {input:savetex()} is incorrectly specified. The syntax is {input:savetex("filename" [, booktabs threeparttable])}, where the file name must be enclosed in quotes if it includes a comma.{p_end}"'
+				error 198
+			}
+		}
+		* LaTeX's threeparttable environment sets the width of the note, and the note
+		* must be in the same file as the table
+		if !missing("`threeparttable'") & !missing("`texnotewidth'`texnotefile'") {
+			noi display as error "{phang}Options {input:texnotewidth()} and {input:texnotefile()} may not be used in combination with suboption {input:threeparttable} in option {input:savetex()}.{p_end}"
+			error 198
 		}
 		if !missing("`savetex'") {
 			test_parse_file_input, filepath(`savetex') allowedformats(".tex") defaultformat(".tex") option("savetex")
@@ -1151,7 +1179,7 @@ qui {
 		*Export to tex format
 		if !missing("`savetex'") {
 			noi export_tex ,  texfile("`savetex'") ///
-				rmat(`rmat') fmat(`fmat') pairs(`TEST_PAIR_CODES') `texdocument' ///
+				rmat(`rmat') fmat(`fmat') pairs(`TEST_PAIR_CODES') `texdocument' `booktabs' `threeparttable' ///
 				texcaption("`texcaption'") starlevels("`starlevels'") ///
 				texlabel("`texlabel'") texcolwidth("`texcolwidth'") ///
         texnotewidth("`texnotewidth'") texnotefile("`texnotefile'")  ///
@@ -1523,7 +1551,7 @@ qui {
 	ntitle(string) cl_used(string) ///
 	stats_string(string) starlevels(string) ///
 	texdocument texcaption(string) texnotewidth(string) ///
-	texlabel(string) texcolwidth(string)  onerow total feqtest ftest ///
+	texlabel(string) texcolwidth(string) booktabs threeparttable onerow total feqtest ftest ///
 	order_grp_codes(numlist) diformat(string) ///
 	row_lbls(string) col_lbls(string) tot_lbl(string) ///
 	replace texnotefile(string) userinput(string)]
@@ -1548,6 +1576,21 @@ qui {
 	get_stat_label_stats_string, stats_string("`stats_string'") testname("f")
 	local fout_val "`r(stat)'"
 	local fout_lbl "`r(stat_label)'"
+
+	* Set the horizontal rules and the spacing between balance variables. The
+	* booktabs rules come with their own vertical spacing
+	if missing("`booktabs'") {
+		local top_rule    "\\[-1.8ex]\hline \hline \\[-1.8ex]"
+		local mid_rule    "\hline \\[-1.8ex]"
+		local bottom_rule "\hline \hline \\[-1.8ex]"
+		local row_space   "[1ex]"
+	}
+	else {
+		local top_rule    "\toprule"
+		local mid_rule    "\midrule"
+		local bottom_rule "\bottomrule"
+		local row_space   ""
+	}
 
 	*Create a temporary texfile
 	tempname 	texhandle texnotehandle
@@ -1576,7 +1619,10 @@ qui {
 			"\documentclass{article}" _n _n ///
 			"% ----- Preamble " _n ///
 			"\usepackage[utf8]{inputenc}" _n ///
-			"\usepackage{adjustbox}" _n ///
+			"\usepackage{adjustbox}" _n
+		if !missing("`booktabs'") file write `texhandle' "\usepackage{booktabs}" _n
+		if !missing("`threeparttable'") file write `texhandle' "\usepackage{threeparttable}" _n
+		file write `texhandle' ///
 			"% ----- End of preamble " _n _n ///
 			" \begin{document}" _n _n ///
 			"\begin{table}[!htbp]" _n ///
@@ -1593,9 +1639,6 @@ qui {
 	******************************************************************************
 	* Prepare tabular environment header
 	******************************************************************************
-
-	* Set custom row height if applicable
-  local row_space "[1ex]"
 
 	*Count number of columns in table
 	if missing("`texcolwidth'")	local colstring	"l"
@@ -1625,9 +1668,10 @@ qui {
 
 	*Write tabular environment header
 	file open  `texhandle' using "`textmpfile'", text write append
+	if !missing("`threeparttable'") file write `texhandle' "\begin{threeparttable}" _n
 	file write `texhandle' ///
 		"\begin{tabular}{@{\extracolsep{5pt}}`colstring'}" _n ///
-		"\\[-1.8ex]\hline \hline \\[-1.8ex]" _n
+		"`top_rule'" _n
 	file close `texhandle'
 
 	******************************************************************************
@@ -1704,7 +1748,7 @@ qui {
 	*Write the title rows defined above
 	file open  `texhandle' using "`textmpfile'", text write append
 	file write `texhandle' `"`texrow1' \\"' _n `"`texrow2' \\"' _n ///
-	                     `"`texrow3' \\ \hline \\[-1.8ex] "' _n
+	                     `"`texrow3' \\ `mid_rule' "' _n
 	file close `texhandle'
 
 	******************************************************************************
@@ -1809,6 +1853,7 @@ qui {
 
 		*Write the title rows defined above
 		file open  `texhandle' using "`textmpfile'", text write append
+		if !missing("`booktabs'") & `row_num' > 1 file write `texhandle' "\addlinespace" _n
 		file write `texhandle' `"`row_up'  \\"' _n ///
 		                       `"`row_down' \\ `row_space'"' _n
 		file close `texhandle'
@@ -1824,7 +1869,7 @@ qui {
 
 		*Write a line before ftest
 		file open  `texhandle' using "`textmpfile'", text write append
-		file write `texhandle' "\hline \\[-1.8ex]" _n
+		file write `texhandle' "`mid_rule'" _n
 		file close `texhandle'
 
 		* First column with row labels
@@ -1874,7 +1919,7 @@ qui {
 
     *Write a line before onerow observations
 		file open  `texhandle' using "`textmpfile'", text write append
-		file write `texhandle' "\hline \\[-1.8ex]" _n
+		file write `texhandle' "`mid_rule'" _n
 		file close `texhandle'
 
 		*Initiate the row local for the N row if onerow is not missing
@@ -1921,7 +1966,7 @@ qui {
 	*Write the table note if one is defined
 	cap file close 	`texhandle'
 	file open  		`texhandle' using "`textmpfile'", text write append
-	file write `texhandle' "\hline \hline \\[-1.8ex]" _n
+	file write `texhandle' "`bottom_rule'" _n
 	file close 		`texhandle'
 
 	******************************************************************************
@@ -1938,8 +1983,18 @@ qui {
 		local note : subinstr local note "\$" "\\\$" , all
 
 
+		* With threeparttable, the note is written after the tabular environment
+		if !missing("`threeparttable'") {
+			file open  `texhandle' using "`textmpfile'", text write append
+			file write `texhandle' "\end{tabular}" _n ///
+				"\begin{tablenotes}[flushleft]\footnotesize" _n ///
+				`"\item `note'"' _n ///
+				"\end{tablenotes}" _n
+			file close `texhandle'
+		}
+
 		*If tex file option is not used, write in main file
-		if missing("`texnotefile'") {
+		else if missing("`texnotefile'") {
 			*Count number of columns
 			local totalColNo = 1 + `numcols'*`grp_count' + `pair_count'
 			if !missing("`feqtest'") local totalColNo = `totalColNo' + `numcols'
@@ -1947,6 +2002,8 @@ qui {
 			*Write the table note if one is defined
 			cap file close 	`texhandle'
 			file open  		`texhandle' using "`textmpfile'", text write append
+			* booktabs adds no space after the bottom rule
+			if !missing("`booktabs'") file write `texhandle' "\addlinespace[\belowrulesep]" _n
 			file write `texhandle' ///
 			"%%% This is the note. If it does not have the correct margins, use texnotewidth() option or change the number before '\textwidth' in line below to fit it to table size." _n ///
 			`"\multicolumn{`totalColNo'}{@{} p{`texnotewidth'\textwidth}}{`note'}"' _n
@@ -1970,7 +2027,8 @@ qui {
 
 	* Close tex environments
 	file open  `texhandle' using "`textmpfile'", text write append
-	file write `texhandle' _n "\end{tabular}" _n
+	if missing("`threeparttable'") | missing(`"`note'"') file write `texhandle' _n "\end{tabular}" _n
+	if !missing("`threeparttable'") file write `texhandle' "\end{threeparttable}" _n
 	if !missing("`texdocument'") file write `texhandle' "\end{adjustbox}" _n "\end{table}" _n "\end{document}" _n
 	file close `texhandle'
 

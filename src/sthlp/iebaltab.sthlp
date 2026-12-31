@@ -85,7 +85,7 @@ will test for differences across the categories in {bf:groupvar}({it:varname}).
 {synopt: {bf:browse}}View table in the data browser{p_end}
 {synopt: {bf:{ul:savex}lsx}({it:filename})}Save table to Excel file on disk{p_end}
 {synopt: {bf:{ul:savec}sv}({it:filename})}Save table to csv-file on disk{p_end}
-{synopt: {bf:{ul:savet}ex}({it:filename})}Save table to LaTeX file on disk{p_end}
+{synopt: {bf:{ul:savet}ex}({it:filename} [, {bf:booktabs} {bf:threeparttable}])}Save table to LaTeX file on disk, optionally using the LaTeX packages {inp:booktabs} and {inp:threeparttable}{p_end}
 {synopt: {bf:texnotefile}({it:filename})}Save table note in a separate LaTeX file on disk{p_end}
 {synopt: {bf:replace}}Replace file on disk if the file already exists{p_end}
 {synoptline}
@@ -343,7 +343,20 @@ Note that this overwrites data in memory.
 {pstd}{bf:{ul:savec}sv}({it:filename}) exports the table to a comma separated (.csv) file and saves it on disk.
 {p_end}
 
-{pstd}{bf:{ul:savet}ex}({it:filename}) exports the table to a LaTeX (.tex) file and saves it on disk.
+{pstd}{bf:{ul:savet}ex}({it:filename} [, {bf:booktabs} {bf:threeparttable}]) exports the table to a LaTeX (.tex) file and saves it on disk.
+The suboption {inp:booktabs} formats the table using the LaTeX package {inp:booktabs},
+similarly to the option with the same name in {inp:esttab}.
+The horizontal lines are then created with
+{inp:\toprule}, {inp:\midrule} and {inp:\bottomrule} instead of {inp:\hline},
+and balance variables are separated with {inp:\addlinespace}.
+The main LaTeX file that imports the table must include {inp:\usepackage{c -(}booktabs{c )-}}.
+The suboption {inp:threeparttable} puts the table in the LaTeX environment {inp:threeparttable}
+and the note in {inp:tablenotes},
+so that the note always has the same width as the table and long notes are wrapped.
+The main LaTeX file that imports the table must then include {inp:\usepackage{c -(}threeparttable{c )-}},
+and should not itself put the table in another {inp:threeparttable} environment.
+This suboption cannot be combined with {inp:texnotewidth()} or {inp:texnotefile()}.
+These packages are added automatically if option {inp:texdocument} is used.
 {p_end}
 
 {pstd}{bf:texnotefile}({it:filename}) exports the table note in a separate LaTeX file on disk.
@@ -365,7 +378,7 @@ The note width is a multiple of text width.
 If not specified, default is one, which makes the table width equal to text width.
 However, when the table is resized when rendered in LaTeX
 this is not always the same as the table width.
-Consider also using {inp:texnotefile()} and the LaTeX package {inp:threeparttable}. 
+Consider also using the suboption {inp:threeparttable} in {inp:savetex()}.
 {p_end}
 
 {pstd}{bf:{ul:texc}aption}({it:string}) writes the table{c 39}s caption in LaTeX file.

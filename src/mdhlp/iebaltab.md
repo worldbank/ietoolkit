@@ -64,7 +64,7 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __browse__ | View table in the data browser |
 | __**savex**lsx__(_filename_) | Save table to Excel file on disk |
 | __**savec**sv__(_filename_) | Save table to csv-file on disk |
-| __**savet**ex__(_filename_) | Save table to LaTeX file on disk |
+| __**savet**ex__(_filename_ [, __booktabs__ __threeparttable__]) | Save table to LaTeX file on disk, optionally using the LaTeX packages `booktabs` and `threeparttable` |
 | __texnotefile__(_filename_) | Save table note in a separate LaTeX file on disk |
 | __replace__ | Replace file on disk if the file already exists |
 
@@ -292,7 +292,20 @@ __**savex**lsx__(_filename_) exports the table to an Excel (.xsl/.xlsx) file and
 
 __**savec**sv__(_filename_) exports the table to a comma separated (.csv) file and saves it on disk.
 
-__**savet**ex__(_filename_) exports the table to a LaTeX (.tex) file and saves it on disk.
+__**savet**ex__(_filename_ [, __booktabs__ __threeparttable__]) exports the table to a LaTeX (.tex) file and saves it on disk.
+The suboption `booktabs` formats the table using the LaTeX package `booktabs`,
+similarly to the option with the same name in `esttab`.
+The horizontal lines are then created with
+`\toprule`, `\midrule` and `\bottomrule` instead of `\hline`,
+and balance variables are separated with `\addlinespace`.
+The main LaTeX file that imports the table must include `\usepackage{booktabs}`.
+The suboption `threeparttable` puts the table in the LaTeX environment `threeparttable`
+and the note in `tablenotes`,
+so that the note always has the same width as the table and long notes are wrapped.
+The main LaTeX file that imports the table must then include `\usepackage{threeparttable}`,
+and should not itself put the table in another `threeparttable` environment.
+This suboption cannot be combined with `texnotewidth()` or `texnotefile()`.
+These packages are added automatically if option `texdocument` is used.
 
 __texnotefile__(_filename_) exports the table note in a separate LaTeX file on disk.
 When this option is used, no note is included in the `savetex()` file.
@@ -311,7 +324,7 @@ The note width is a multiple of text width.
 If not specified, default is one, which makes the table width equal to text width.
 However, when the table is resized when rendered in LaTeX
 this is not always the same as the table width.
-Consider also using `texnotefile()` and the LaTeX package `threeparttable`.
+Consider also using the suboption `threeparttable` in `savetex()`.
 
 __**texc**aption__(_string_) writes the table's caption in LaTeX file.
 Can only be used with option `texdocument`.
