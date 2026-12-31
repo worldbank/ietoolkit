@@ -204,6 +204,9 @@ three significance levels used for significance stars.
 Expected input is decimals (between the value 0 and 1) in descending order.
 The default is (.1 .05 .01) where .1 corresponds
 to one star, .05 to two stars and .01 to three stars.
+Stars are added to the pairwise tests and to the F-statistic of the F-test across all balance variables (option `ftest`).
+Stars are not added when the p-value is displayed for those tests instead (`stats(pair(p))` and `stats(f(p))`),
+or to the F-test across all groups (option `feqtest`) as its p-value is always displayed.
 
  __**nostar**s__ makes the command not add any stars to the table
 regardless of significance levels.
