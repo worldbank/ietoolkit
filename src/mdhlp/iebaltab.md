@@ -35,6 +35,7 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __**cov**ariates__(_varlist_) | Include covariates (control variables) in the pair-wise regressions (and for F-tests if applicable) |
 | __**ft**est__ | Include a row with the F-test for joint significance across all balance variables for each test pair |
 | __**feqt**est__ | Include a column with the F-test for joint significance across all groups for each variable |
+| __ri__(_ri_options_) | Calculate randomization inference p-values for all tests used. See details on _ri_options_ below |
 
 ## Statistics display options
 
@@ -177,6 +178,69 @@ __**feqt**est__ adds a single column in the table with an F-test for each balanc
 testing for joint significance across all groups in `groupvar()`.
 See the estimation definition section for exact definitions on how these tests are estimated.
 
+__ri__(_ri_options_) calculates randomization inference p-values
+for the pair-wise tests, and for the F-tests in `ftest` and `feqtest` if used.
+The groups are repeatedly re-assigned, either by permuting the values in `groupvar()`
+or by using assignments loaded from a file.
+Each p-value is based on how often the test statistic after a re-assignment
+is at least as large as the test statistic for the actual groups.
+At least one sub-option must be specified. Use these sub-options to permute the groups:
+
+| Sub-option | Description |
+|-----------|-------------|
+| __**r**eps__(_integer_) | Number of permutations. The default is 1000 |
+| __**str**ata__(_varlist_) | Permute only within groups defined by these variables |
+| __**cl**uster__(_varname_) | Permute clusters instead of observations. All observations in a cluster must have the same value in `groupvar()` and in the variables in `strata()` |
+| __seed__(_integer_) | Set the seed. This is the same as using `set seed` before the command |
+
+For example: `ri(reps(1000) strata(district) cluster(village) seed(4821))`.
+
+The sub-options `strata()` and `cluster()` should describe how the groups were randomly assigned.
+They are not inferred from `fixedeffect()` and `vce()`,
+but a warning is displayed if those options are used without
+the corresponding sub-option in `ri()`.
+The permutation is done in the sample used by the command, after applying `if` and `in`.
+The number of units in each group is always the same as in the actual assignment, in each stratum.
+
+For any other randomization design, use the randomization code to generate assignments,
+save them in a Stata data set, and use these sub-options instead.
+Examples are re-randomization until balance is achieved,
+and different treatment probabilities within strata.
+All four must be used together, and they may not be combined with the sub-options above:
+
+| Sub-option | Description |
+|-----------|-------------|
+| __using__(_filename_) | Data set with one row for each unit in each assignment |
+| __id__(_varlist_) | Variable(s) identifying the unit of randomization, both in the data and in the file. All observations with the same value get the same assignment |
+| __draw__(_varname_) | Variable in the file identifying each assignment |
+| __**assign**ment__(_varname_) | Variable in the file with the group each unit has in that assignment. Must use the same values as `groupvar()` |
+
+For example: `ri(using("draws.dta") id(village) draw(draw) assignment(treat_sim))`.
+
+The file is only read by the command, and nothing is added to the data in memory.
+The variables in `id()` and `draw()` must uniquely identify each row,
+and all units in the sample must be included in all assignments.
+Units that are only in the file are not used.
+The assignments should be generated for all units in the original randomization,
+including those that are no longer in the data.
+Do not include the actual assignment as one of the assignments in `draw()`,
+as it is already accounted for when calculating the p-value.
+However, if the file has a variable with the same name as the variable in `groupvar()`,
+and that variable is not used in `assignment()`,
+then the command tests that it has the same values as in the data.
+
+Weights are not changed when the groups are re-assigned.
+Weights that depend on the actual group of each observation,
+such as inverse probability weights, should therefore not be used together with `ri()`.
+
+When `ri()` is used, the significance stars and the p-value displayed in the `feqtest` column
+are based on randomization inference.
+Use the statistic `rip` in `stats()` to display these p-values for the other tests.
+The p-values not based on randomization inference are still available in the result matrices.
+This option cannot be combined with `vce(bootstrap)`.
+All regressions are repeated for each permutation,
+so the command can take several minutes when there are many balance variables or test pairs.
+
 ## Statistics display options
 
 __stats__(_stats_string_)
@@ -195,9 +259,11 @@ for exact definitions of these values and how they are estimated/calculated.
 | Type | Options
 |-----------|-------------|
 | _desc_stats_ | `se` `var` `sd` |
-| _pair_stats_ | `diff` `beta` `t` `p` `nrmd` `nrmb` `se` `sd` `none` |
-| _f_stats_ | `f` `p` |
-| _feq_stats_ | `f` `p` |
+| _pair_stats_ | `diff` `beta` `t` `p` `nrmd` `nrmb` `se` `sd` `rip` `none` |
+| _f_stats_ | `f` `p` `rip` |
+| _feq_stats_ | `f` `p` `rip` |
+
+The statistic `rip` can only be used together with the option `ri()`.
 
 __**star**levels__(_numlist_) manually sets the
 three significance levels used for significance stars.
@@ -433,6 +499,7 @@ a the result matrix called `r(iebtab_rmat)`.
 | nrmb | `stats(pair(nrmb))` | `nrmb_tp` | If pair _1_2_: `beta_tp/sqrt(.5*(var_1+var_2))` |
 | se | `stats(pair(se))` | `se_tp` | `_se[tp_dummy]` after `reg` |
 | sd | `stats(pair(sd))` | `sd_tp` | `_se[tp_dummy] * sqrt(e(N))` after `reg` |
+| rip | `stats(pair(rip))` | `rip_tp` | See the randomization inference section below |
 
 
 
@@ -466,6 +533,7 @@ a the result matrix called `r(iebtab_fmat)`.
 | cluster | Displayed if used | `fcl_tp` | `e(N_clust)` after `reg` |
 | f * | `stats(f(f))` | `ff_tp` | `r(F)` after `testparm` |
 | p | `stats(f(p))` | `fp_tp` | `r(p)` after `testparm` |
+| rip | `stats(f(rip))` | `frip_tp` | See the randomization inference section below |
 
 
 ## F-test statistics for balance across all groups
@@ -501,6 +569,36 @@ a the result matrix called `r(iebtab_fmat)`.
 | cluster | Displayed if used | `feq_cl` | `e(N_clust)` after `reg` |
 | f * | `stats(feq(f))` | `feq_f` | `r(F)` after `test` |
 | p | `stats(feq(p))` | `feq_p` | `r(p)` after `test` |
+| rip | `stats(feq(rip))` | `feqrip` | See the randomization inference section below |
+
+## Randomization inference p-values
+
+Calculated if the option `ri()` is used.
+If the groups are permuted, new group values are assigned by randomly reordering
+the existing values within each stratum, by cluster if applicable.
+The number of units in each group is therefore the same in each stratum in all permutations.
+If `using()` is used, the values in `assignment()` are used instead,
+and each value in `draw()` is a permutation in the description below.
+The regressions defined above are then repeated using the permuted groups,
+with the same covariates, fixed effects, weights and variance estimator.
+The same permutations are used for all tests.
+The p-value is calculated as:
+
+```
+(1 + number of permutations where stat_permuted >= stat_actual) / (1 + number of permutations)
+```
+
+The test statistic is the absolute value of _t_ for the pair-wise tests, and _F_ for the F-tests.
+The smallest possible p-value is therefore `1/(reps+1)`.
+
+With more than two groups, all groups are permuted also for the pair-wise tests.
+Each p-value is then a test of whether all groups were randomly assigned,
+using the difference between the two groups in the pair as the test statistic.
+
+Permutations where a statistic cannot be calculated, for example due to omitted variables,
+are excluded for that test. A warning is displayed when this happens.
+The number of permutations requested, or the number of assignments in the file, is returned in `r(ri_reps)`,
+and the smallest number of permutations used for any test in `r(ri_minreps)`.
 
 # Result matrices
 
@@ -600,6 +698,12 @@ iebaltab medage pop, groupvar(region) ftest browse
 In this example the variable _pop_ has no variance in test pair 1_2,
 and that variable will be omitted from the F-test regression and
 no stats are reported for this F-test for this test pair.
+
+## Missing value: .r
+
+Missing value `.r` is used to indicate that no randomization inference p-value
+was calculated, as the option `ri()` was not used
+or as the test statistic could not be calculated in any permutation.
 
 ## Missing value: .t
 
@@ -750,6 +854,33 @@ The `rownumb()` and the `colnumb()` functions can be used to get
 the row and column number from the row and column names.
 These row and column numbers can be used to get the individual value in the function `el()`.
 If you know the row and column number you can use the `el()` function directly.
+
+## Example 7
+
+This example shows how to calculate randomization inference p-values
+for a design where the number of treated units is not fixed.
+The same code is used to generate the actual assignment and
+the assignments used to calculate the p-values.
+
+```
+* Generate the actual assignment
+sysuse auto, clear
+set seed 4821
+gen treat = runiform() < .5
+save auto_treat.dta
+
+* Repeat the assignment 1000 times
+keep make
+expand 1000
+bysort make : gen draw = _n
+gen treat_sim = runiform() < .5
+save draws.dta
+
+* Generate the table
+use auto_treat.dta, clear
+iebaltab price mpg weight, groupvar(treat) ftest browse ///
+  ri(using("draws.dta") id(make) draw(draw) assignment(treat_sim))
+```
 
 # Feedback, bug reports and contributions
 

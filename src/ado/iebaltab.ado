@@ -18,7 +18,7 @@ qui {
                                                                         ///
 				/*Estimation options*/                                          ///
 				vce(string) FIXedeffect(varname) COVariates(varlist ts fv) 	    ///
-				FTest FEQTest WEIGHTold(string)                                 ///
+				FTest FEQTest WEIGHTold(string) ri(string)                      ///
                                                                                 ///
 				/*Stat display options*/                                        ///
 				stats(string)                                                   ///
@@ -202,8 +202,12 @@ qui {
 			encode `groupvar' , gen(`groupvar_code')
 
 			*replace the groupvar local so that it uses the tempvar instead
+			local groupvar_name `groupvar'
 			local groupvar `groupvar_code'
 		}
+
+		*Name of the variable specified by the user, if a tempvar is used instead
+		if missing("`groupvar_name'") local groupvar_name `groupvar'
 
 		*Remove observations with a missing value in groupvar()
 		drop if missing(`groupvar')
@@ -403,6 +407,65 @@ qui {
 			capture confirm variable `weight_var'
 			if _rc {
 				noi display as error  "{phang} The variable `weight_var' specified in option {input:weight(`weight_var')} is not a variable.{p_end}"
+				error 198
+			}
+		}
+
+		****************************************************************************
+		** Test input for randomization inference
+
+		local RI_USED 0
+		if !missing(`"`ri'"') {
+			local RI_USED 1
+
+			* The bootstrap would have to be repeated within each permutation
+			if "`vce_type'" == "bootstrap" {
+				noi display as error "{phang}The option {input:ri()} may not be combined with {input:vce(bootstrap)}.{p_end}"
+				error 198
+			}
+
+			noi parse_ri `ri' groupvar(`groupvar')
+			local ri_reps    "`r(reps)'"
+			local ri_strata  "`r(strata)'"
+			local ri_cluster "`r(cluster)'"
+			local ri_seed    "`r(seed)'"
+			local ri_using   `"`r(using)'"'
+			local ri_id      "`r(id)'"
+
+			* Load assignments from file if using() is used in ri()
+			if !missing(`"`ri_using'"') {
+				tempvar  ri_unit
+				tempname ri_draws
+				noi load_ri_draws, using(`"`ri_using'"') id(`ri_id')              ///
+					draw(`r(draw)') assignment(`r(assignment)')                     ///
+					groupvar(`groupvar') groupvar_name(`groupvar_name')             ///
+					unit(`ri_unit') draws(`ri_draws')
+				local ri_reps "`r(reps)'"
+			}
+
+			* Warn if the regressions suggests a design that ri() does not mention.
+			* Not relevant when the design is given by the assignments in a file
+			if `CLUSTER_USED' & missing(`"`ri_cluster'`ri_using'"') {
+				noi display as text "{phang}{input:Warning:} Errors are clustered in {input:vce(`vce')} but {input:cluster()} is not used in {input:ri()}, so treatment is permuted across individual observations. If treatment was assigned by cluster, the randomization inference p-values are likely to be too small.{p_end}"
+			}
+			if `FIX_EFFECT_USED' & missing(`"`ri_strata'`ri_using'"') {
+				noi display as text "{phang}{input:Warning:} The option {input:fixedeffect(`fixedeffect')} is used but {input:strata()} is not used in {input:ri()}, so treatment is permuted across the full sample. If the randomization was stratified, specify the strata in {input:ri()}.{p_end}"
+			}
+
+			* Warn if there is no test to calculate p-values for
+			get_stat_label_stats_string, stats_string("`stats_string'") testname("pair")
+			if "`r(stat)'" == "none" & missing("`ftest'`feqtest'") {
+				noi display as text "{phang}{input:Warning:} The option {input:ri()} is ignored as no test is used in this table.{p_end}"
+				local RI_USED 0
+				if !missing("`ri_draws'") mata : mata drop `ri_draws'
+			}
+		}
+
+		* The stat rip requires that option ri() is used
+		foreach testname in pair f feq {
+			get_stat_label_stats_string, stats_string("`stats_string'") testname("`testname'")
+			if "`r(stat)'" == "rip" & missing(`"`ri'"') {
+				noi display as error "{phang}The statistic [rip] in {input:stats(`stats')} may only be used together with the option {input:ri()}.{p_end}"
 				error 198
 			}
 		}
@@ -903,6 +966,9 @@ qui {
 							mat row[1,`++colindex'] = el(row,1,colnumb(row,"diff_`ttest_pair'")) / `nrmdenom'
 							mat row[1,`++colindex'] = el(row,1,colnumb(row,"beta_`ttest_pair'")) / `nrmdenom'
 						}
+
+						*Placeholder for the randomization inference p-value
+						mat row[1,`++colindex'] = .r
 					}
 				}
 			}
@@ -943,6 +1009,8 @@ qui {
 					mat row[1,`++colindex'] = r(F)
 					mat row[1,`++colindex'] = r(p)
 
+					*Placeholder for the randomization inference p-value
+					mat row[1,`++colindex'] = .r
 				}
 			}
 			* Feq test not used -  save missing .f
@@ -1016,6 +1084,9 @@ qui {
 				*F-test possible store stats in matrix
 				mat `fmat'[1,`++Fcolindex'] = r(F)
 				mat `fmat'[1,`++Fcolindex'] = r(p)
+
+				*Placeholder for the randomization inference p-value
+				mat `fmat'[1,`++Fcolindex'] = .r
 			}
 		}
 	}
@@ -1028,6 +1099,24 @@ qui {
 		}
 	}
 
+	/***********************************************
+	***********************************************/
+
+		*Randomization inference
+
+	/************************************************
+	************************************************/
+
+	* Replace the placeholders in the result matrices with p-values
+	if `RI_USED' {
+		noi run_ri, rmat(`rmat') fmat(`fmat') balancevars(`balancevars')     ///
+			groupvar(`groupvar') pairs(`TEST_PAIR_CODES')                      ///
+			covariates(`covariates') fixedeffect(`fixedeffect')                ///
+			weight_option(`weight_option') error_estm(`error_estm')            ///
+			reps(`ri_reps') strata(`ri_strata') cluster(`ri_cluster')          ///
+			seed(`ri_seed') unit(`ri_unit') draws(`ri_draws')
+		local ri_minreps = r(minreps)
+	}
 
 /*******************************************************************************
 
@@ -1044,7 +1133,10 @@ qui {
 			fix_used("`FIX_EFFECT_USED'") covars("`covariates'") `ftest' `feqtest' ///
 			starlevels("`starlevels'") vce("`vce'") vce_type("`vce_type'") ///
 			clustervar("`cluster_var'")             ///
-			weight_type("`weight_type'") weight_var("`weight_var'")
+			weight_type("`weight_type'") weight_var("`weight_var'") ///
+			ri_used("`RI_USED'") ri_reps("`ri_reps'") ri_minreps("`ri_minreps'") ///
+			ri_strata("`ri_strata'") ri_cluster("`ri_cluster'") ri_seed("`ri_seed'") ///
+			ri_using(`"`ri_using'"') ri_id("`ri_id'")
 		local note_to_use `"`r(table_note)' "'
 	}
 	*Use no note
@@ -1071,6 +1163,11 @@ qui {
 
 	return matrix iebtab_rmat returnRMat
 	return matrix iebtab_fmat returnFMat
+
+	if `RI_USED' {
+		return scalar ri_reps    = `ri_reps'
+		return scalar ri_minreps = `ri_minreps'
+	}
 
 
 /*******************************************************************************
@@ -1117,7 +1214,7 @@ qui {
 					stats_string("`stats_string'") ///
 					tot_lbl(`"`tot_lbl'"') `total' `onerow' `feqtest' `ftest'  ///
 					ntitle("`ntitle'") note(`"`note_to_use'"') cl_used("`CLUSTER_USED'") ///
-					diformat("`diformat'") starlevels("`starlevels'")
+					diformat("`diformat'") starlevels("`starlevels'") ri_used("`RI_USED'")
 
 					*Save the tab delimited file
 					tempfile tab_file
@@ -1160,7 +1257,7 @@ qui {
 				ntitle("`ntitle'") diformat("`diformat'") ///
 				col_lbls(`"`COLUMN_LABELS'"') tot_lbl("`tot_lbl'") ///
 				row_lbls(`"`ROW_LABELS'"') cl_used("`CLUSTER_USED'") ///
-				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace'
+				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace' ri_used("`RI_USED'")
 		}
 }
 end
@@ -1180,7 +1277,7 @@ cap program drop 	export_tab
 
 qui {
 	syntax , rmat(name) fmat(name) 					///
-		ntitle(string) cl_used(string)		///
+		ntitle(string) cl_used(string) ri_used(string)	///
 		col_lbls(string) order_grp_codes(numlist) ///
 		diformat(string) ///
 		row_lbls(string) tot_lbl(string) ///
@@ -1211,6 +1308,14 @@ qui {
 	get_stat_label_stats_string, stats_string("`stats_string'") testname("f")
 	local fout_val "`r(stat)'"
 	local fout_lbl "`r(stat_label)'"
+
+	* Stars use the randomization inference p-values if those were calculated
+	local p_stat     "p"
+	local feqp_label "P-value"
+	if "`ri_used'" == "1" {
+		local p_stat     "rip"
+		local feqp_label "RI P-value"
+	}
 
 	*Create a temporary textfile
 	tempname 	tab_name
@@ -1261,7 +1366,7 @@ qui {
 		*Add titles for summary row stats
 		local titlerow1 `"`titlerow1' _tab "F-test for balance" "'
 		local titlerow2 `"`titlerow2' _tab "across all groups" "'
-		local titlerow3 `"`titlerow3' _tab "F-stat/P-value" "'
+		local titlerow3 `"`titlerow3' _tab "F-stat/`feqp_label'" "'
 	}
 
 	********* Test pairs titles **************************************************
@@ -1350,7 +1455,7 @@ qui {
 
 			* F and p values for this test - get value from mat and apply format
 			local f_value = el(`rmat',`row_num',colnumb(`rmat',"feqf"))
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feqp"))
+			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feq`p_stat'"))
 
 			count_stars, p(`p_value') starlevels(`starlevels')
 			local f_value = trim("`: display `diformat' `f_value''")
@@ -1379,7 +1484,7 @@ qui {
 			local test_value = el(`rmat',`row_num',colnumb(`rmat',"`pout_val'_`pair'"))
 			local test_value = trim("`: display `diformat' `test_value''")
 
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
+			local p_value = el(`rmat',`row_num',colnumb(`rmat',"`p_stat'_`pair'"))
 			count_stars, p(`p_value') starlevels(`starlevels')
 
 			local row_up   `"`row_up'   _tab "`test_value'`r(stars)'" "'
@@ -1425,7 +1530,7 @@ qui {
 			local ftest_n     = el(`fmat',1,colnumb(`fmat',"fn_`pair'"))
 			local ftest_cl    = el(`fmat',1,colnumb(`fmat',"fcl_`pair'"))
 
-			local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
+			local p_value = el(`fmat',1,colnumb(`fmat',"f`p_stat'_`pair'"))
 			count_stars, p(`p_value') starlevels(`starlevels')
 
 			local frow_up   `"`frow_up'   `ftabs' "`ftest_value'`r(stars)'" "'
@@ -1520,7 +1625,7 @@ cap program drop 	export_tex
 	program define	export_tex
 qui {
 	syntax , rmat(name) fmat(name) texfile(string) [note(string) pairs(string) ///
-	ntitle(string) cl_used(string) ///
+	ntitle(string) cl_used(string) ri_used(string) ///
 	stats_string(string) starlevels(string) ///
 	texdocument texcaption(string) texnotewidth(string) ///
 	texlabel(string) texcolwidth(string)  onerow total feqtest ftest ///
@@ -1548,6 +1653,14 @@ qui {
 	get_stat_label_stats_string, stats_string("`stats_string'") testname("f")
 	local fout_val "`r(stat)'"
 	local fout_lbl "`r(stat_label)'"
+
+	* Stars use the randomization inference p-values if those were calculated
+	local p_stat     "p"
+	local feqp_label "P-value"
+	if "`ri_used'" == "1" {
+		local p_stat     "rip"
+		local feqp_label "RI P-value"
+	}
 
 	*Create a temporary texfile
 	tempname 	texhandle texnotehandle
@@ -1666,8 +1779,8 @@ qui {
 	if !missing("`feqtest'") {
 		local texrow1 `"`texrow1' & \multicolumn{`numcols'}{c}{F-test for balance}"'
 		local texrow2 `"`texrow2' & \multicolumn{`numcols'}{c}{across all groups}"'
-		if !missing("`onerow'") local texrow3 `"`texrow3' & F-stat/P-value"'
-		else                    local texrow3 `"`texrow3' & `ntitle' & F-stat/P-value"'
+		if !missing("`onerow'") local texrow3 `"`texrow3' & F-stat/`feqp_label'"'
+		else                    local texrow3 `"`texrow3' & `ntitle' & F-stat/`feqp_label'"'
 	}
 
 	*****************************
@@ -1768,7 +1881,7 @@ qui {
 
 			* F and p values for this test - get value from mat and apply format
 			local f_value = el(`rmat',`row_num',colnumb(`rmat',"feqf"))
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feqp"))
+			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feq`p_stat'"))
 
 			count_stars, p(`p_value') starlevels(`starlevels')
 			local f_value = trim("`: display `diformat' `f_value''")
@@ -1797,7 +1910,7 @@ qui {
 			local test_value = el(`rmat',`row_num',colnumb(`rmat',"`pout_val'_`pair'"))
 			local test_value 	= trim("`: display `diformat' `test_value''")
 
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
+			local p_value = el(`rmat',`row_num',colnumb(`rmat',"`p_stat'_`pair'"))
 			count_stars, p(`p_value') starlevels(`starlevels')
 
 			local row_up   `"`row_up'   & `test_value'`r(stars)' "'
@@ -1849,7 +1962,7 @@ qui {
 			local ftest_n     = el(`fmat',1,colnumb(`fmat',"fn_`pair'"))
 			local ftest_cl    = el(`fmat',1,colnumb(`fmat',"fcl_`pair'"))
 
-			local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
+			local p_value = el(`fmat',1,colnumb(`fmat',"f`p_stat'_`pair'"))
 			count_stars, p(`p_value') starlevels(`starlevels')
 
 			local frow_up   `"`frow_up'   `frowcols' `ftest_value'`r(stars)' "'
@@ -2019,9 +2132,9 @@ cap program drop 	setUpResultMatrix
 
   *Locals with stats names for each category
   local desc_stats   = "n cl mean var se sd"
-  local pair_stats   = "diff n cl beta t p se sd nrmd nrmb"
-  local feq_stats    = "feqn feqcl feqf feqp"
-  local ftest_stats  = "fn fcl ff fp"
+  local pair_stats   = "diff n cl beta t p se sd nrmd nrmb rip"
+  local feq_stats    = "feqn feqcl feqf feqp feqrip"
+  local ftest_stats  = "fn fcl ff fp frip"
 
   *Create columns for group desc statisitics
   foreach group_code of local order_of_group_codes {
@@ -2106,9 +2219,9 @@ cap program drop parse_and_clean_stats
 
 	*List allowed test names
 	local allowed_desc_stats "se var sd"
-	local allowed_pair_stats "diff beta t p nrmd nrmb se sd none"
-	local allowed_f_stats    "f p"
-	local allowed_feq_stats  "f p"
+	local allowed_pair_stats "diff beta t p nrmd nrmb se sd rip none"
+	local allowed_f_stats    "f p rip"
+	local allowed_feq_stats  "f p rip"
 
 	*********************
 	* Prepare inputs
@@ -2221,15 +2334,18 @@ cap program drop   get_stat_label_stats_string
 	local pair_p_label    "P-value"
 	local pair_se_label   "Standard error"
 	local pair_sd_label   "Standard deviation"
+	local pair_rip_label  "RI P-value"
 	local pair_none_label "none"
 
 	* F-test stat labels
 	local f_f_label "F-stat"
 	local f_p_label "P-value"
+	local f_rip_label "RI P-value"
 
 	* Feq-test stat labels
 	local feq_f_label "F-stat"
 	local feq_p_label "P-value"
+	local feq_rip_label "RI P-value"
 
 	* Get position of this stat - returns 0 if not used
 	local stats_pos = strpos("`stats_string'","`testname':")
@@ -2559,7 +2675,10 @@ cap program drop 	generate_note
 	syntax, full_user_input(string) [stats_string(string) fix(string) fix_used(string) covars(string) ftest feqtest ///
 	starlevels(string) vce(string) ///
 	vce_type(string) clustervar(string) ///
-	weight_type(string) weight_var(string) ]
+	weight_type(string) weight_var(string) ///
+	ri_used(string) ri_reps(string) ri_minreps(string) ///
+	ri_strata(string) ri_cluster(string) ri_seed(string) ///
+	ri_using(string) ri_id(string) ]
 
 	local table_note "If the table includes missing values (.n, .o, .v etc.) see the Missing values section in the help file for the Stata command iebaltab for definitions of these values. "
 
@@ -2591,6 +2710,20 @@ cap program drop 	generate_note
 		if "`vce_type'" == "bootstrap" local table_note "`table_note' Errors are estimeated using bootstrap. "
 	}
 
+	if "`ri_used'" == "1" {
+		if !missing(`"`ri_using'"') {
+			local ri_using : subinstr local ri_using "\" "/" , all
+			local table_note `"`table_note' Randomization inference (RI) p-values are based on `ri_reps' assignments of the group variable by [`ri_id'], loaded from file [`ri_using']"'
+		}
+		else local table_note "`table_note' Randomization inference (RI) p-values are based on `ri_reps' permutations of the group variable"
+		if !missing("`ri_strata'")  local table_note "`table_note', within strata: [`ri_strata']"
+		if !missing("`ri_cluster'") local table_note "`table_note', by cluster: [`ri_cluster']"
+		if !missing("`ri_seed'")    local table_note "`table_note', using seed `ri_seed'"
+		local table_note "`table_note'."
+		if `ri_minreps' < `ri_reps' local table_note "`table_note' Some statistics could not be calculated for all assignments; the smallest number of assignments used for any test is `ri_minreps'."
+		if !missing("`starlevels'") local table_note "`table_note' Significance stars are based on RI p-values."
+	}
+
 	if !missing("`weight_var'`weight_type'") {
 
 		local f_weights "fweights fw freq weight"
@@ -2611,4 +2744,463 @@ cap program drop 	generate_note
 
 	return local table_note = trim(itrim(`"`table_note'"'))
 
+end
+
+/*******************************************************************************
+  parse_ri: parse and test the sub-options in option ri()
+	* Tests that the design described in strata() and cluster() is consistent
+	* with the group variable in the sample used
+*******************************************************************************/
+cap program drop 	parse_ri
+	program define	parse_ri, rclass sortpreserve
+
+	* The sub-options are written without a leading comma in ri()
+	local 0 `", `0'"'
+	cap noi syntax, groupvar(varname) [Reps(numlist int min=1 max=1) STRata(varlist) ///
+		CLuster(varname) seed(numlist int min=1 max=1 >=0)                                ///
+		using(string) id(varlist) draw(name) ASSIGNment(name)]
+	if _rc {
+		noi di as error "{phang}The option {input:ri()} is not formatted properly. Allowed sub-options are {input:reps()}, {input:strata()}, {input:cluster()} and {input:seed()}, or {input:using()}, {input:id()}, {input:draw()} and {input:assignment()}. For example: [ri(reps(1000) strata(district) seed(4821))].{p_end}"
+		error _rc
+	}
+
+	*********************
+	* Assignments loaded from file. The file is tested in load_ri_draws
+
+	if !missing(`"`using'`id'`draw'`assignment'"') {
+
+		if missing(`"`using'"') | missing("`id'") | missing("`draw'") | missing("`assignment'") {
+			noi di as error "{phang}The sub-options {input:using()}, {input:id()}, {input:draw()} and {input:assignment()} in {input:ri()} must be used together.{p_end}"
+			error 198
+		}
+		if !missing("`reps'`strata'`cluster'`seed'") {
+			noi di as error "{phang}The sub-options {input:reps()}, {input:strata()}, {input:cluster()} and {input:seed()} in {input:ri()} may not be combined with {input:using()}, as the design is given by the assignments in the file.{p_end}"
+			error 198
+		}
+
+		return local using      `"`using'"'
+		return local id         `id'
+		return local draw       `draw'
+		return local assignment `assignment'
+		exit
+	}
+
+	*********************
+	* Assignments permuted by the command
+
+	if missing("`reps'") local reps 1000
+	if `reps' < 1 {
+		noi di as error "{phang}The number of permutations in [reps(`reps')] in {input:ri()} must be at least 1.{p_end}"
+		error 198
+	}
+
+	* The assignment cannot be permuted if part of the design is unknown
+	foreach var in `strata' `cluster' {
+		qui count if missing(`var')
+		if r(N) > 0 {
+			noi di as error "{phang}The variable [`var'] used in {input:ri()} has missing values in the sample used, which is not allowed.{p_end}"
+			error 459
+		}
+	}
+
+	tempvar stratum differs
+	if !missing("`strata'") qui egen long `stratum' = group(`strata')
+	else                    qui gen  long `stratum' = 1
+
+	* All observations in a cluster must have the same treatment and strata
+	if !missing("`cluster'") {
+		foreach var in `groupvar' `stratum' {
+			if "`var'" == "`groupvar'" local constant_var "group variable"
+			else                       local constant_var "strata"
+			qui bysort `cluster' (`var') : gen byte `differs' = (`var'[1] != `var'[_N])
+			qui count if `differs'
+			if r(N) > 0 {
+				noi di as error "{phang}The `constant_var' varies within the clusters in [cluster(`cluster')] in {input:ri()}, which is not allowed.{p_end}"
+				error 459
+			}
+			drop `differs'
+		}
+	}
+
+	* At least one stratum must have more than one group
+	qui bysort `stratum' (`groupvar') : gen byte `differs' = (`groupvar'[1] != `groupvar'[_N])
+	qui count if `differs'
+	if r(N) == 0 {
+		noi di as error "{phang}The group variable does not vary within any of the strata in [strata(`strata')] in {input:ri()}, so there is nothing to permute.{p_end}"
+		error 459
+	}
+
+	return local reps    `reps'
+	return local strata  `strata'
+	return local cluster `cluster'
+	return local seed    `seed'
+end
+
+/*******************************************************************************
+  load_ri_draws: load assignments from the file in using() in option ri()
+	* The file has one row for each value of id() and draw()
+	* Creates the variable unit() that identifies each value of id(), and the Mata
+	* matrix draws() with one row per unit and one column per draw
+*******************************************************************************/
+cap program drop 	load_ri_draws
+	program define	load_ri_draws, rclass sortpreserve
+
+	syntax, using(string) id(varlist) draw(name) assignment(name)  ///
+		groupvar(varname) groupvar_name(varname) unit(name) draws(name)
+
+	tempfile unitfile codefile
+	tempvar  differs first actual code count drawnum merge moved
+
+	*********************
+	* Test the data in memory
+
+	local allnames `id' `draw' `assignment'
+	if `: list sizeof allnames' != `: word count `: list uniq allnames'' {
+		noi di as error "{phang}The variables in {input:id()}, {input:draw()} and {input:assignment()} in {input:ri()} must all be different.{p_end}"
+		error 198
+	}
+
+	foreach var of local id {
+		qui count if missing(`var')
+		if r(N) > 0 {
+			noi di as error "{phang}The variable [`var'] used in [id(`id')] in {input:ri()} has missing values in the sample used, which is not allowed.{p_end}"
+			error 459
+		}
+	}
+
+	qui bysort `id' (`groupvar') : gen byte `differs' = (`groupvar'[1] != `groupvar'[_N])
+	qui count if `differs'
+	if r(N) > 0 {
+		noi di as error "{phang}The group variable varies within the units in [id(`id')] in {input:ri()}, which is not allowed.{p_end}"
+		error 459
+	}
+
+	qui egen long `unit' = group(`id')
+
+	*********************
+	* Test that the file can be used
+
+	cap describe using `"`using'"', varlist
+	if _rc {
+		noi di as error `"{phang}The file [`using'] used in {input:ri()} was not found or is not a Stata data set.{p_end}"'
+		error _rc
+	}
+	local filevars `r(varlist)'
+	local notfound : list allnames - filevars
+	if !missing("`notfound'") {
+		noi di as error `"{phang}The variable(s) [`notfound'] used in {input:ri()} were not found in the file [`using'].{p_end}"'
+		error 111
+	}
+
+	* If the actual groups are also in the file, then test that they are the same
+	local actual_infile : list groupvar_name in filevars
+	if `: list groupvar_name in allnames' local actual_infile 0
+
+	*********************
+	* Save the units and the group codes used in the data
+
+	preserve
+		qui bysort `unit' : gen byte `first' = (_n == 1)
+		qui keep if `first'
+		local units = _N
+		qui gen `code' = `groupvar'
+		qui clonevar `actual' = `groupvar_name'
+		keep `id' `unit' `code' `actual'
+		qui save `unitfile'
+
+		* The value in the file is matched to the code, as they differ if the
+		* group variable is a string variable
+		qui bysort `code' : keep if _n == 1
+		keep `code' `actual'
+		rename `actual' `assignment'
+		qui save `codefile'
+
+		*********************
+		* Load and test the file
+
+		if `actual_infile' local loadvars `allnames' `groupvar_name'
+		else               local loadvars `allnames'
+		qui use `loadvars' using `"`using'"', clear
+
+		qui count if missing(`draw')
+		if r(N) > 0 {
+			noi di as error "{phang}The variable [`draw'] used in [draw(`draw')] in {input:ri()} has missing values in the file, which is not allowed.{p_end}"
+			error 459
+		}
+		qui bysort `id' `draw' : gen long `count' = _N
+		qui count if `count' > 1
+		if r(N) > 0 {
+			noi di as error "{phang}The variables in [id(`id')] and [draw(`draw')] in {input:ri()} do not uniquely identify all observations in the file.{p_end}"
+			error 459
+		}
+		qui egen long `drawnum' = group(`draw')
+		qui summarize `drawnum', meanonly
+		local reps = r(max)
+
+		* Units not in the sample are not used, for example due to attrition
+		cap merge m:1 `id' using `unitfile', gen(`merge')
+		if _rc {
+			noi di as error "{phang}The variables in [id(`id')] in {input:ri()} must have the same type, numeric or string, in the data and in the file.{p_end}"
+			error 106
+		}
+		qui count if `merge' == 2
+		if r(N) > 0 {
+			noi di as error "{phang}There are `r(N)' value(s) of [id(`id')] in the sample used that are not found in the file used in {input:ri()}.{p_end}"
+			error 459
+		}
+		qui count if `merge' == 1
+		if r(N) > 0 {
+			tempvar tag
+			qui egen byte `tag' = tag(`id') if `merge' == 1
+			qui count if `tag' == 1
+			noi di as text "{phang}Note: There are `r(N)' value(s) of [id(`id')] in the file used in {input:ri()} that are not used as they are not in the sample.{p_end}"
+		}
+		qui keep if `merge' == 3
+		drop `merge'
+
+		if _N != `units' * `reps' {
+			noi di as error "{phang}All values of [id(`id')] in the sample used must be included in all values of [draw(`draw')] in the file used in {input:ri()}. There are `=`units' * `reps' - _N' missing combination(s).{p_end}"
+			error 459
+		}
+
+		if `actual_infile' {
+			cap assert `groupvar_name' == `actual'
+			if _rc {
+				noi di as error "{phang}The variable [`groupvar_name'] in the file used in {input:ri()} is not the same as in the data. Test that the file is for this randomization, and that [id(`id')] identifies the same units.{p_end}"
+				error 459
+			}
+		}
+
+		* Convert the assignments to the codes used in the group variable
+		rename `code' `differs'
+		cap merge m:1 `assignment' using `codefile', gen(`merge')
+		if _rc {
+			noi di as error "{phang}The variable [`assignment'] in the file used in {input:ri()} must have the same type, numeric or string, as the group variable.{p_end}"
+			error 106
+		}
+		qui count if `merge' == 1
+		if r(N) > 0 {
+			noi di as error "{phang}The variable [`assignment'] in the file used in {input:ri()} has `r(N)' observation(s) that are missing or have a value not used in the group variable in the sample.{p_end}"
+			error 459
+		}
+		qui drop if `merge' == 2
+
+		*********************
+		* Assignments identical to the actual groups are possible, but suggests that
+		* the actual groups are included in the file by mistake
+
+		qui bysort `drawnum' : egen long `moved' = total(`code' != `differs')
+		qui count if `moved' == 0
+		if r(N) > 0 {
+			noi di as text "{phang}{input:Warning:} `=r(N) / `units'' of the assignments in the file used in {input:ri()} are identical to the actual groups. This can happen by chance in small samples, but the actual groups should not be included as one of the assignments.{p_end}"
+		}
+
+		sort `drawnum' `unit'
+		mata : `draws' = colshape(st_data(., "`code'"), `units')'
+	restore
+
+	return local reps `reps'
+end
+
+/*******************************************************************************
+  run_ri: calculate randomization inference p-values
+	* Permutes the group variable, or uses assignments loaded from file, re-runs the test regressions on the permuted
+	* groups and compares the test statistics to those already in rmat and fmat.
+	* The same permutation is used for all tests in each repetition.
+	* Only tests with the placeholder .r are calculated. All other missing values
+	* already explain why the test was not possible in the original data.
+*******************************************************************************/
+cap program drop 	run_ri
+	program define	run_ri, rclass
+
+	syntax , rmat(name) fmat(name) balancevars(varlist) groupvar(varname) ///
+		pairs(string) fixedeffect(varname) reps(integer)                    ///
+		[covariates(string) weight_option(string) error_estm(string)        ///
+		strata(varlist) cluster(varname) seed(string)                       ///
+		unit(string) draws(string)]
+
+	* If draws() is used, it is a Mata matrix with one row per value of unit() and
+	* one column per assignment. Otherwise the groups are permuted
+	local PERMUTE = missing("`draws'")
+	if `PERMUTE' tempvar unit
+
+	tempvar  stratum notfirst order u pos permgroup
+	tempname stat
+
+	*********************
+	* Set up units of randomization
+
+	qui gen long `order' = _n
+	if !missing("`strata'") qui egen long `stratum' = group(`strata')
+	else                    qui gen  long `stratum' = 1
+	if `PERMUTE' {
+		if !missing("`cluster'") qui egen long `unit' = group(`cluster')
+		else                     qui gen  long `unit' = `order'
+	}
+
+	* One observation represents each unit when permuting
+	qui bysort `unit' (`order') : gen byte `notfirst' = (_n > 1)
+
+	qui gen double `u'         = .
+	qui gen long   `pos'       = .
+	qui gen double `permgroup' = .
+	foreach pair of local pairs {
+		tempvar dummy_`pair'
+		qui gen byte `dummy_`pair'' = .
+	}
+
+	* The fixed effect is constant if the option was not used. It then has no
+	* effect on the estimates and is skipped for speed
+	local fe_term i.`fixedeffect'
+	qui summarize `fixedeffect', meanonly
+	if r(min) == r(max) local fe_term ""
+
+	*********************
+	* List the tests to calculate. For each test: its type, balance var and pair,
+	* the location of the p-value and the absolute value of the original statistic
+
+	local tests 0
+	local rownum 1 // The first row in rmat is a placeholder
+	foreach balancevar of local balancevars {
+		local ++rownum
+		foreach pair of local pairs {
+			if el(`rmat',`rownum',colnumb(`rmat',"rip_`pair'")) == .r {
+				local ++tests
+				local type`tests' "pair"
+				local yvar`tests' "`balancevar'"
+				local pair`tests' "`pair'"
+				local cell`tests' "`rmat'[`rownum',`=colnumb(`rmat',"rip_`pair'")']"
+				tempname obs`tests'
+				scalar `obs`tests'' = abs(el(`rmat',`rownum',colnumb(`rmat',"t_`pair'")))
+			}
+		}
+		if el(`rmat',`rownum',colnumb(`rmat',"feqrip")) == .r {
+			local ++tests
+			local type`tests' "feq"
+			local yvar`tests' "`balancevar'"
+			local cell`tests' "`rmat'[`rownum',`=colnumb(`rmat',"feqrip")']"
+			tempname obs`tests'
+			scalar `obs`tests'' = el(`rmat',`rownum',colnumb(`rmat',"feqf"))
+		}
+	}
+	foreach pair of local pairs {
+		if el(`fmat',1,colnumb(`fmat',"frip_`pair'")) == .r {
+			local ++tests
+			local type`tests' "f"
+			local pair`tests' "`pair'"
+			local cell`tests' "`fmat'[1,`=colnumb(`fmat',"frip_`pair'")']"
+			tempname obs`tests'
+			scalar `obs`tests'' = el(`fmat',1,colnumb(`fmat',"ff_`pair'"))
+		}
+	}
+
+	* Initiate counters for permutations used and permutations at least as extreme
+	forvalues test = 1/`tests' {
+		local used`test'    0
+		local extreme`test' 0
+	}
+
+	*********************
+	* Run permutations
+
+	if !missing("`seed'") set seed `seed'
+
+	noi _dots 0, title(Randomization inference) reps(`reps')
+
+	forvalues rep = 1/`reps' {
+
+		if `PERMUTE' {
+			* Draw a random order of the units within each strata, and assign each unit
+			* the group of the unit in that position. Clusters have the same strata for
+			* all observations so each strata has the same rows in both sort orders
+			sort `notfirst' `stratum' `unit'
+			qui replace `u' = runiform()
+			sort `notfirst' `stratum' `u'
+			qui replace `pos' = _n
+			sort `notfirst' `stratum' `unit'
+			qui replace `permgroup' = `groupvar'[`pos'] if !`notfirst'
+			if !missing("`cluster'") {
+				qui bysort `unit' (`notfirst') : replace `permgroup' = `permgroup'[1]
+			}
+		}
+		* Use the group for each unit in this assignment from the file
+		else mata : st_store(., "`permgroup'", `draws'[st_data(., "`unit'"), `rep'])
+
+		* Same sort order in all regressions, so results do not depend on the draw
+		sort `order'
+
+		* Test pair dummies for the permuted groups
+		foreach pair of local pairs {
+			getCodesFromPair `pair'
+			qui replace `dummy_`pair'' = cond(`permgroup' == `r(code1)', 1, cond(`permgroup' == `r(code2)', 0, .))
+		}
+
+		forvalues test = 1/`tests' {
+
+			local dummy "`dummy_`pair`test'''"
+
+			* Run the same regression as for the original groups
+			if "`type`test''" == "pair" local regvars `yvar`test'' `dummy'
+			if "`type`test''" == "feq"  local regvars `yvar`test'' i.`permgroup'
+			if "`type`test''" == "f"    local regvars `dummy' `balancevars'
+			cap reg `regvars' `covariates' `fe_term' `weight_option', `error_estm'
+
+			* The statistic is missing if it is not possible to calculate it in this
+			* permutation, for example due to omitted variables
+			scalar `stat' = .
+			local perfect_fit 0
+			if _rc == 0 & !missing(e(r2)) {
+				if "`type`test''" == "pair" {
+					if _se[`dummy'] > 0 scalar `stat' = abs(_b[`dummy'] / _se[`dummy'])
+					local perfect_fit = (e(r2) == 1) & (_b[`dummy'] != 0)
+				}
+				else {
+					local testvars i.`permgroup'
+					local omitted ""
+					if "`type`test''" == "f" {
+						local testvars `balancevars'
+						local all_columns : colnames e(b)
+						local omitted : list balancevars - all_columns
+					}
+					if missing("`omitted'") {
+						cap testparm `testvars'
+						if _rc == 0 {
+							scalar `stat' = r(F)
+							local perfect_fit = (e(r2) == 1)
+						}
+					}
+				}
+			}
+
+			* A perfect fit is the most extreme result possible. The tolerance makes
+			* sure that permutations with identical fit are not separated by rounding
+			if `perfect_fit' | !missing(`stat') {
+				local ++used`test'
+				if `perfect_fit' | `stat' >= `obs`test'' * (1 - 1e-7) local ++extreme`test'
+			}
+		}
+
+		noi _dots `rep' 0
+	}
+	noi di ""
+
+	*********************
+	* Calculate and store p-values. The original assignment is counted as one of
+	* the possible permutations, so the p-value is never 0
+
+	local minreps `reps'
+	forvalues test = 1/`tests' {
+		if `used`test'' > 0 & !missing(`obs`test'') {
+			mat `cell`test'' = (1 + `extreme`test'') / (1 + `used`test'')
+		}
+		local minreps = min(`minreps', `used`test'')
+	}
+
+	if `minreps' < `reps' {
+		noi di as text "{phang}{input:Warning:} Some test statistics could not be calculated for all assignments. The smallest number of assignments used for any test is `minreps' out of `reps'.{p_end}"
+	}
+
+	if !`PERMUTE' mata : mata drop `draws'
+
+	return scalar minreps = `minreps'
 end
