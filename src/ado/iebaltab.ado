@@ -1352,10 +1352,9 @@ qui {
 			local f_value = el(`rmat',`row_num',colnumb(`rmat',"feqf"))
 			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feqp"))
 
-			count_stars, p(`p_value') starlevels(`starlevels')
 			local f_value = trim("`: display `diformat' `f_value''")
 			local p_value = trim("`: display `diformat' `p_value''")
-			local row_up   `"`row_up'   _tab "`f_value'`r(stars)'" "'
+			local row_up   `"`row_up'   _tab "`f_value'" "'
 			local row_down `"`row_down' _tab "`p_value'" "'
 		}
 
@@ -1379,10 +1378,15 @@ qui {
 			local test_value = el(`rmat',`row_num',colnumb(`rmat',"`pout_val'_`pair'"))
 			local test_value = trim("`: display `diformat' `test_value''")
 
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
-			count_stars, p(`p_value') starlevels(`starlevels')
+			* Add stars to the test statistic, unless it is the p-value as that is redundant
+			local test_stars ""
+			if "`pout_val'" != "p" {
+				local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
+				count_stars, p(`p_value') starlevels(`starlevels')
+				local test_stars "`r(stars)'"
+			}
 
-			local row_up   `"`row_up'   _tab "`test_value'`r(stars)'" "'
+			local row_up   `"`row_up'   _tab "`test_value'`test_stars'" "'
 			local row_down `"`row_down' _tab "" "'
 		}
 
@@ -1425,10 +1429,15 @@ qui {
 			local ftest_n     = el(`fmat',1,colnumb(`fmat',"fn_`pair'"))
 			local ftest_cl    = el(`fmat',1,colnumb(`fmat',"fcl_`pair'"))
 
-			local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
-			count_stars, p(`p_value') starlevels(`starlevels')
+			* Add stars to the F-statistic, but not to the p-value as that is redundant
+			local ftest_stars ""
+			if "`fout_val'" != "p" {
+				local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
+				count_stars, p(`p_value') starlevels(`starlevels')
+				local ftest_stars "`r(stars)'"
+			}
 
-			local frow_up   `"`frow_up'   `ftabs' "`ftest_value'`r(stars)'" "'
+			local frow_up   `"`frow_up'   `ftabs' "`ftest_value'`ftest_stars'" "'
 			local frow_down `"`frow_down' `ftabs' "`ftest_n'" "'
 			local frow_cl   `"`frow_cl'   `ftabs' "`ftest_cl'" "'
 		}
@@ -1770,10 +1779,9 @@ qui {
 			local f_value = el(`rmat',`row_num',colnumb(`rmat',"feqf"))
 			local p_value = el(`rmat',`row_num',colnumb(`rmat',"feqp"))
 
-			count_stars, p(`p_value') starlevels(`starlevels')
 			local f_value = trim("`: display `diformat' `f_value''")
 			local p_value = trim("`: display `diformat' `p_value''")
-			local row_up   `"`row_up'   & `f_value'`r(stars)' "'
+			local row_up   `"`row_up'   & `f_value' "'
 			local row_down `"`row_down' & `p_value' "'
 		}
 
@@ -1797,10 +1805,15 @@ qui {
 			local test_value = el(`rmat',`row_num',colnumb(`rmat',"`pout_val'_`pair'"))
 			local test_value 	= trim("`: display `diformat' `test_value''")
 
-			local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
-			count_stars, p(`p_value') starlevels(`starlevels')
+			* Add stars to the test statistic, unless it is the p-value as that is redundant
+			local test_stars ""
+			if "`pout_val'" != "p" {
+				local p_value = el(`rmat',`row_num',colnumb(`rmat',"p_`pair'"))
+				count_stars, p(`p_value') starlevels(`starlevels')
+				local test_stars "`r(stars)'"
+			}
 
-			local row_up   `"`row_up'   & `test_value'`r(stars)' "'
+			local row_up   `"`row_up'   & `test_value'`test_stars' "'
 			local row_down `"`row_down' & "'
 		}
 
@@ -1849,10 +1862,15 @@ qui {
 			local ftest_n     = el(`fmat',1,colnumb(`fmat',"fn_`pair'"))
 			local ftest_cl    = el(`fmat',1,colnumb(`fmat',"fcl_`pair'"))
 
-			local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
-			count_stars, p(`p_value') starlevels(`starlevels')
+			* Add stars to the F-statistic, but not to the p-value as that is redundant
+			local ftest_stars ""
+			if "`fout_val'" != "p" {
+				local p_value = el(`fmat',1,colnumb(`fmat',"fp_`pair'"))
+				count_stars, p(`p_value') starlevels(`starlevels')
+				local ftest_stars "`r(stars)'"
+			}
 
-			local frow_up   `"`frow_up'   `frowcols' `ftest_value'`r(stars)' "'
+			local frow_up   `"`frow_up'   `frowcols' `ftest_value'`ftest_stars' "'
 			local frow_down `"`frow_down' `frowcols' `ftest_n' "'
 			local frow_cl   `"`frow_cl'   `frowcols' `ftest_cl' "'
 		}
@@ -2565,6 +2583,7 @@ cap program drop 	generate_note
 
 	* Get stats and label for pairs and f-test
 	get_stat_label_stats_string, stats_string("`stats_string'") testname("pair")
+	local pair_stat "`r(stat)'"
 	local pout_lbl "`r(stat_label)'"
 
 	* Test sentence
@@ -2579,7 +2598,13 @@ cap program drop 	generate_note
 	if !missing("`covars'") local table_note "`table_note' Covariate(s) used in `test_sentence': [`covars']."
 	if `fix_used' == 1      local table_note "`table_note' Fixed effect used in `test_sentence': [`fix']."
 
-	if !missing("`starlevels'") {
+	* Stars are only used in pairwise tests and ftest, and not when they display p-values.
+	* The option ftest is ignored if there are no pairwise tests
+	get_stat_label_stats_string, stats_string("`stats_string'") testname("f")
+	local f_stat "`r(stat)'"
+	local has_stars = !inlist("`pair_stat'","none","p") | (!missing("`ftest'") & "`f_stat'" != "p")
+
+	if !missing("`starlevels'") & `has_stars' {
 		tokenize "`starlevels'"
 		local table_note "`table_note' Significance: ***=`3', **=`2', *=`1'."
 	}
