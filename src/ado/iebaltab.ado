@@ -122,9 +122,8 @@ qui {
     if "`note'" != "nonote" local note "note"
 
     * starsnoadd is now called nostars
-    if "`stars'" != "nostars" & !missing("`starsnoadd'") ///
-        local stars "nostars"
-    if "`stars'" != "nostars" local stars "stars"
+    if !missing("`nostars'`starsnoadd'") local stars "nostars"
+    else                                 local stars "stars"
 
 
 		/***********************************************
