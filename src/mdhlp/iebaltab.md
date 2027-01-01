@@ -77,6 +77,12 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __**texl**abel__(_string_) | Specify LaTeX label |
 | __**texdoc**ument__ | Create a stand-alone LaTeX document |
 | __texcolwidth__(_string_) | Limit width of the first column on LaTeX output |
+| __**a**ppend__ | Add the table to the end of the `savetex()` file instead of replacing it |
+| __**f**ragment__ | Do not write the beginning and end of the LaTeX table, nor the note |
+| __**nocolt**itles__ | Do not write the column titles |
+| __prehead__(_strlist_) | Replace the LaTeX code before the column titles |
+| __posthead__(_strlist_) | Replace the line after the column titles |
+| __postfoot__(_strlist_) | Replace the LaTeX code after the last row, including the note |
 
 # Description
 
@@ -345,6 +351,36 @@ so that a line break is added when a variable's name or label is too long.
 "cm", "mm", "pt", "in", "ex" or "em".
 For more information on these units,
 [check LaTeX length's manual](https://en.wikibooks.org/wiki/LaTeX/Lengths).
+
+__**a**ppend__ adds the table to the end of the file in `savetex()` instead of replacing the file.
+The file is created if it does not exist.
+Use this option together with the options below to create a table with multiple panels,
+see example 7 below.
+Cannot be combined with `replace`, `savecsv()`, `savexlsx()`, `texnotefile()` or `texdocument`.
+
+__**f**ragment__ only writes the column titles and the rows of the table.
+The beginning of the table, the line at the top, the line at the bottom,
+the note and the end of the table are not written.
+Anything specified in `prehead()`, `posthead()` and `postfoot()` is still written.
+This is similar to the option with the same name in `esttab`.
+Cannot be combined with `texdocument`, `texnotefile()`, `texnotewidth()`, `texcolwidth()`
+or the suboption `threeparttable` in `savetex()`.
+
+__**nocolt**itles__ does not write the column titles nor the line below them.
+Anything specified in `posthead()` is still written.
+
+__prehead__(_strlist_), __posthead__(_strlist_) and __postfoot__(_strlist_)
+replace the LaTeX code that is written by default in each part of the table,
+similarly to the options with the same names in `esttab`.
+`prehead()` replaces everything before the column titles,
+`posthead()` replaces the line between the column titles and the first row, and
+`postfoot()` replaces everything after the last row, that is,
+the line at the bottom, the note and the end of the table.
+Each string in quotes is written on its own line, and an empty string, `""`, writes nothing.
+In the text, `@span` is replaced with the number of columns in the table,
+and `@note` is replaced with the text of the table note.
+`prehead()` cannot be combined with `texdocument` or `texcolwidth()`,
+and `postfoot()` cannot be combined with `texnotewidth()`.
 
 # Estimation/statistics definitions
 
@@ -763,6 +799,42 @@ The `rownumb()` and the `colnumb()` functions can be used to get
 the row and column number from the row and column names.
 These row and column numbers can be used to get the individual value in the function `el()`.
 If you know the row and column number you can use the `el()` function directly.
+
+## Example 7
+
+```
+sysuse auto, clear
+local outfile "path/to/folder/panels.tex"
+
+* Panel A: starts the table, and does not end it
+iebaltab price mpg, groupvar(foreign) savetex("`outfile'") replace ///
+  posthead("\hline" "\multicolumn{@span}{l}{\textit{Panel A: Market}} \\")  ///
+  postfoot("\hline")
+
+* Panel B: only adds rows
+iebaltab weight length, groupvar(foreign) savetex("`outfile'") append ///
+  fragment nocoltitles                                                 ///
+  prehead("\multicolumn{@span}{l}{\textit{Panel B: Size}} \\")         ///
+  postfoot("\hline")
+
+* Panel C: adds rows, the note and the end of the table
+iebaltab trunk turn, groupvar(foreign) savetex("`outfile'") append    ///
+  nocoltitles                                                          ///
+  prehead("\multicolumn{@span}{l}{\textit{Panel C: Other}} \\")        ///
+  nonote addnote("Standard errors in parentheses.")
+```
+
+This example creates one LaTeX table with three panels.
+Each panel is added by one `iebaltab` command, so the panels may use different samples and balance variables.
+However, all panels must have the same number of columns.
+This means that the commands should use the same groups, tests and options that add columns,
+such as `total`, `feqtest` and `onerow`. The command does not test this.
+To write the note in another format, use `@note` in `postfoot()`.
+For example, this ends a table in the same way as Panel C above, but with a smaller note:
+
+```
+postfoot("\hline \hline" "\multicolumn{@span}{p{\textwidth}}{\footnotesize @note}" "\end{tabular}")
+```
 
 # Feedback, bug reports and contributions
 

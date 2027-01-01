@@ -100,6 +100,12 @@ will test for differences across the categories in {bf:groupvar}({it:varname}).
 {synopt: {bf:{ul:texl}abel}({it:string})}Specify LaTeX label{p_end}
 {synopt: {bf:{ul:texdoc}ument}}Create a stand-alone LaTeX document{p_end}
 {synopt: {bf:texcolwidth}({it:string})}Limit width of the first column on LaTeX output{p_end}
+{synopt: {bf:{ul:a}ppend}}Add the table to the end of the {inp:savetex()} file instead of replacing it{p_end}
+{synopt: {bf:{ul:f}ragment}}Do not write the beginning and end of the LaTeX table, nor the note{p_end}
+{synopt: {bf:{ul:nocolt}itles}}Do not write the column titles{p_end}
+{synopt: {bf:prehead}({it:strlist})}Replace the LaTeX code before the column titles{p_end}
+{synopt: {bf:posthead}({it:strlist})}Replace the line after the column titles{p_end}
+{synopt: {bf:postfoot}({it:strlist})}Replace the LaTeX code after the last row, including the note{p_end}
 {synoptline}
 
 {title:Description}
@@ -403,6 +409,40 @@ so that a line break is added when a variable{c 39}s name or label is too long.
 {c 34}cm{c 34}, {c 34}mm{c 34}, {c 34}pt{c 34}, {c 34}in{c 34}, {c 34}ex{c 34} or {c 34}em{c 34}.
 For more information on these units,
 {browse "https://en.wikibooks.org/wiki/LaTeX/Lengths":check LaTeX length{c 39}s manual}.
+{p_end}
+
+{pstd}{bf:{ul:a}ppend} adds the table to the end of the file in {inp:savetex()} instead of replacing the file.
+The file is created if it does not exist.
+Use this option together with the options below to create a table with multiple panels,
+see example 7 below.
+Cannot be combined with {inp:replace}, {inp:savecsv()}, {inp:savexlsx()}, {inp:texnotefile()} or {inp:texdocument}.
+{p_end}
+
+{pstd}{bf:{ul:f}ragment} only writes the column titles and the rows of the table.
+The beginning of the table, the line at the top, the line at the bottom,
+the note and the end of the table are not written.
+Anything specified in {inp:prehead()}, {inp:posthead()} and {inp:postfoot()} is still written.
+This is similar to the option with the same name in {inp:esttab}.
+Cannot be combined with {inp:texdocument}, {inp:texnotefile()}, {inp:texnotewidth()}, {inp:texcolwidth()}
+or the suboption {inp:threeparttable} in {inp:savetex()}.
+{p_end}
+
+{pstd}{bf:{ul:nocolt}itles} does not write the column titles nor the line below them.
+Anything specified in {inp:posthead()} is still written.
+{p_end}
+
+{pstd}{bf:prehead}({it:strlist}), {bf:posthead}({it:strlist}) and {bf:postfoot}({it:strlist})
+replace the LaTeX code that is written by default in each part of the table,
+similarly to the options with the same names in {inp:esttab}.
+{inp:prehead()} replaces everything before the column titles,
+{inp:posthead()} replaces the line between the column titles and the first row, and
+{inp:postfoot()} replaces everything after the last row, that is,
+the line at the bottom, the note and the end of the table.
+Each string in quotes is written on its own line, and an empty string, {inp:{c 34}{c 34}}, writes nothing.
+In the text, {inp:@span} is replaced with the number of columns in the table,
+and {inp:@note} is replaced with the text of the table note.
+{inp:prehead()} cannot be combined with {inp:texdocument} or {inp:texcolwidth()},
+and {inp:postfoot()} cannot be combined with {inp:texnotewidth()}.
 {p_end}
 
 {title:Estimation/statistics definitions}
@@ -830,6 +870,40 @@ the row and column number from the row and column names.
 These row and column numbers can be used to get the individual value in the function {inp:el()}. 
 If you know the row and column number you can use the {inp:el()} function directly. 
 {p_end}
+
+{dlgtab:Example 7}
+
+{input}{space 8}sysuse auto, clear
+{space 8}local outfile "path/to/folder/panels.tex"
+{space 8}
+{space 8}* Panel A: starts the table, and does not end it
+{space 8}iebaltab price mpg, groupvar(foreign) savetex("`outfile'") replace ///
+{space 8}  posthead("\hline" "\multicolumn{@span}{l}{\textit{Panel A: Market}} \\")  ///
+{space 8}  postfoot("\hline")
+{space 8}
+{space 8}* Panel B: only adds rows
+{space 8}iebaltab weight length, groupvar(foreign) savetex("`outfile'") append ///
+{space 8}  fragment nocoltitles                                                 ///
+{space 8}  prehead("\multicolumn{@span}{l}{\textit{Panel B: Size}} \\")         ///
+{space 8}  postfoot("\hline")
+{space 8}
+{space 8}* Panel C: adds rows, the note and the end of the table
+{space 8}iebaltab trunk turn, groupvar(foreign) savetex("`outfile'") append    ///
+{space 8}  nocoltitles                                                          ///
+{space 8}  prehead("\multicolumn{@span}{l}{\textit{Panel C: Other}} \\")        ///
+{space 8}  nonote addnote("Standard errors in parentheses.")
+{text}
+{pstd}This example creates one LaTeX table with three panels.
+Each panel is added by one {inp:iebaltab} command, so the panels may use different samples and balance variables.
+However, all panels must have the same number of columns.
+This means that the commands should use the same groups, tests and options that add columns,
+such as {inp:total}, {inp:feqtest} and {inp:onerow}. The command does not test this.
+To write the note in another format, use {inp:@note} in {inp:postfoot()}.
+For example, this ends a table in the same way as Panel C above, but with a smaller note:
+{p_end}
+
+{input}{space 8}postfoot("\hline \hline" "\multicolumn{@span}{p{\textwidth}}{\footnotesize @note}" "\end{tabular}")
+{text}
 
 {title:Feedback, bug reports and contributions}
 

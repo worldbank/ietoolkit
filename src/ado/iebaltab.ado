@@ -39,6 +39,10 @@ qui {
 				TEXCaption(string) TEXLabel(string) TEXDOCument	                ///
 				texcolwidth(string)                                             ///
 				                                                                ///
+				/*LaTeX panel options*/                                         ///
+				Append Fragment NOCOLTitles                                     ///
+				prehead(string asis) posthead(string asis) postfoot(string asis) ///
+				                                                                ///
         /*Deprecated names: still allowed for backward compatibility*/  ///
         GRPCodes GRPLabels(string) STARSNOadd TBLNONote                 ///
                                                                         ///
@@ -540,6 +544,37 @@ qui {
 		* Error for incorrectly using tex options
 		else if !missing("`texnotewidth'`texlabel'`texcaption'`texdocument'`texcolwidth'") {
 			noi display as error "{phang}Options texnotewidth(), texdocument, texlabel(), texcaption() and texcolwidth() may only be used in combination with option savetex(){p_end}"
+			error 198
+		}
+
+		* Check options used to combine several tables (panels) in one tex file
+		local has_prehead  = !missing(`"`macval(prehead)'"')
+		local has_posthead = !missing(`"`macval(posthead)'"')
+		local has_postfoot = !missing(`"`macval(postfoot)'"')
+
+		if missing("`savetex'") & (!missing("`append'`fragment'`nocoltitles'") | `has_prehead' | `has_posthead' | `has_postfoot') {
+			noi display as error "{phang}Options {input:append}, {input:fragment}, {input:nocoltitles}, {input:prehead()}, {input:posthead()} and {input:postfoot()} may only be used in combination with option {input:savetex()}.{p_end}"
+			error 198
+		}
+		if !missing("`append'") & !missing(`"`replace'`savecsv'`savexlsx'`texnotefile'"') {
+			noi display as error "{phang}Option {input:append} may not be used in combination with options {input:replace}, {input:savecsv()}, {input:savexlsx()} or {input:texnotefile()}.{p_end}"
+			error 198
+		}
+		if !missing("`texdocument'") & (!missing("`append'`fragment'") | `has_prehead') {
+			noi display as error "{phang}Option {input:texdocument} may not be used in combination with options {input:append}, {input:fragment} or {input:prehead()}.{p_end}"
+			error 198
+		}
+		if !missing("`fragment'") & !missing(`"`threeparttable'`texnotefile'"') {
+			noi display as error "{phang}Option {input:fragment} may not be used in combination with option {input:texnotefile()} or suboption {input:threeparttable} in option {input:savetex()}.{p_end}"
+			error 198
+		}
+		* These options format parts of the table that are not written in these cases
+		if !missing("`texcolwidth'") & (!missing("`fragment'") | `has_prehead') {
+			noi display as error "{phang}Option {input:texcolwidth()} may not be used in combination with options {input:fragment} or {input:prehead()}.{p_end}"
+			error 198
+		}
+		if !missing("`texnotewidth'") & (!missing("`fragment'") | `has_postfoot') {
+			noi display as error "{phang}Option {input:texnotewidth()} may not be used in combination with options {input:fragment} or {input:postfoot()}.{p_end}"
 			error 198
 		}
 
@@ -1188,7 +1223,9 @@ qui {
 				ntitle("`ntitle'") diformat("`diformat'") ///
 				col_lbls(`"`COLUMN_LABELS'"') tot_lbl("`tot_lbl'") ///
 				row_lbls(`"`ROW_LABELS'"') cl_used("`CLUSTER_USED'") ///
-				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace'
+				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace' ///
+				`append' `fragment' `nocoltitles' prehead(`macval(prehead)') ///
+				posthead(`macval(posthead)') postfoot(`macval(postfoot)')
 		}
 }
 end
@@ -1554,7 +1591,14 @@ qui {
 	texlabel(string) texcolwidth(string) booktabs threeparttable onerow total feqtest ftest ///
 	order_grp_codes(numlist) diformat(string) ///
 	row_lbls(string) col_lbls(string) tot_lbl(string) ///
-	replace texnotefile(string) userinput(string)]
+	replace texnotefile(string) userinput(string) ///
+	append fragment nocoltitles ///
+	prehead(string asis) posthead(string asis) postfoot(string asis)]
+
+	* Text specified by the user replaces the default text in the same position
+	local has_prehead  = !missing(`"`macval(prehead)'"')
+	local has_posthead = !missing(`"`macval(posthead)'"')
+	local has_postfoot = !missing(`"`macval(postfoot)'"')
 
 	* If total is used, add t to locals used when looping over desc stats
 	if !missing("`total'") local order_grp_codes "t `order_grp_codes'"
@@ -1600,14 +1644,26 @@ qui {
 	* Set up tex file type - stand alone tex doc or not
 	******************************************************************************
 
-	* Write this comment at the top of each tex file
-	file open  `texhandle' using "`textmpfile'", text write replace
+	* When appending, start from the content of the existing file (if any)
+	local write_mode "replace"
+	if !missing("`append'") {
+		cap confirm file "`texfile'"
+		if !_rc {
+			copy "`texfile'" "`textmpfile'", replace
+			local write_mode "append"
+		}
+	}
+
+	* Write this comment at the top of each tex file (or panel, when appending)
+	file open  `texhandle' using "`textmpfile'", text write `write_mode'
 	file write `texhandle' ///
 		"%%% Table created in Stata by command iebaltab" _n ///
 		"%%% (https://github.com/worldbank/ietoolkit)" _n ///
 		"%%% (https://dimewiki.worldbank.org/iebaltab)" _n ///
 		"%%% The command was specified exactly like this: " _n ///
-		`"%%% `userinput'"'_n _n
+		`"%%% `userinput'"'_n
+	* LaTeX does not allow empty lines between the rows of a table
+	if missing("`fragment'") & !(!missing("`append'") & `has_prehead') file write `texhandle' _n
 	file close `texhandle'
 
 	* If tex doc is used, prepare header so that the tex file can be compiled on
@@ -1666,13 +1722,29 @@ qui {
 		local	colstring	"`colstring'`titlecols'"
 	}
 
+	*Total number of columns in the table, used to replace @span in text specified by user
+	local span = 1 + `numcols' * (`grp_count' + `pair_count' + !missing("`feqtest'"))
+
+	* Make sure special characters in the note are displayed correctly
+	if !missing(`"`note'"') {
+		local note : subinstr local note "%" "\%" , all
+		local note : subinstr local note "_" "\_" , all
+		local note : subinstr local note "&" "\&" , all
+		local note : subinstr local note "\$" "\\\$" , all
+	}
+
 	*Write tabular environment header
-	file open  `texhandle' using "`textmpfile'", text write append
-	if !missing("`threeparttable'") file write `texhandle' "\begin{threeparttable}" _n
-	file write `texhandle' ///
-		"\begin{tabular}{@{\extracolsep{5pt}}`colstring'}" _n ///
-		"`top_rule'" _n
-	file close `texhandle'
+	if `has_prehead' {
+		write_tex_lines, texfile("`textmpfile'") span(`span') note(`"`note'"') lines(`macval(prehead)')
+	}
+	else if missing("`fragment'") {
+		file open  `texhandle' using "`textmpfile'", text write append
+		if !missing("`threeparttable'") file write `texhandle' "\begin{threeparttable}" _n
+		file write `texhandle' ///
+			"\begin{tabular}{@{\extracolsep{5pt}}`colstring'}" _n ///
+			"`top_rule'" _n
+		file close `texhandle'
+	}
 
 	******************************************************************************
 	* Create table title rows
@@ -1745,11 +1817,18 @@ qui {
   * Escape potential $ in group labels one more time.
   local texrow2 : subinstr local texrow2 "\$" "\\\$" , all
 
-	*Write the title rows defined above
-	file open  `texhandle' using "`textmpfile'", text write append
-	file write `texhandle' `"`texrow1' \\"' _n `"`texrow2' \\"' _n ///
-	                     `"`texrow3' \\ `mid_rule' "' _n
-	file close `texhandle'
+	*Write the title rows defined above, and the line below them unless replaced by posthead()
+	if missing("`coltitles'") {
+		if `has_posthead' local mid_rule_titles ""
+		else              local mid_rule_titles "`mid_rule' "
+		file open  `texhandle' using "`textmpfile'", text write append
+		file write `texhandle' `"`texrow1' \\"' _n `"`texrow2' \\"' _n ///
+		                     `"`texrow3' \\ `mid_rule_titles'"' _n
+		file close `texhandle'
+	}
+	if `has_posthead' {
+		write_tex_lines, texfile("`textmpfile'") span(`span') note(`"`note'"') lines(`macval(posthead)')
+	}
 
 	******************************************************************************
 	* Create balance variable row
@@ -1963,25 +2042,23 @@ qui {
 	* Write last line in table
 	******************************************************************************
 
-	*Write the table note if one is defined
-	cap file close 	`texhandle'
-	file open  		`texhandle' using "`textmpfile'", text write append
-	file write `texhandle' "`bottom_rule'" _n
-	file close 		`texhandle'
+	* The bottom line, the note and the end of the table are not written if
+	* fragment is used or if they are replaced by postfoot()
+	local auto_foot = missing("`fragment'") & !`has_postfoot'
+
+	if `auto_foot' {
+		cap file close 	`texhandle'
+		file open  		`texhandle' using "`textmpfile'", text write append
+		file write `texhandle' "`bottom_rule'" _n
+		file close 		`texhandle'
+	}
 
 	******************************************************************************
 	* Write table note
 	******************************************************************************
 
 	*Write note if not missing (for example tblnonote was used)
-	if !missing(`"`note'"') {
-
-		* Make sure special characters are displayed correctly
-		local note : subinstr local note "%" "\%" , all
-		local note : subinstr local note "_" "\_" , all
-		local note : subinstr local note "&" "\&" , all
-		local note : subinstr local note "\$" "\\\$" , all
-
+	if !missing(`"`note'"') & (`auto_foot' | !missing("`texnotefile'")) {
 
 		* With threeparttable, the note is written after the tabular environment
 		if !missing("`threeparttable'") {
@@ -2026,22 +2103,60 @@ qui {
 	******************************************************************************
 
 	* Close tex environments
-	file open  `texhandle' using "`textmpfile'", text write append
-	if missing("`threeparttable'") | missing(`"`note'"') file write `texhandle' _n "\end{tabular}" _n
-	if !missing("`threeparttable'") file write `texhandle' "\end{threeparttable}" _n
-	if !missing("`texdocument'") file write `texhandle' "\end{adjustbox}" _n "\end{table}" _n "\end{document}" _n
-	file close `texhandle'
+	if `auto_foot' {
+		file open  `texhandle' using "`textmpfile'", text write append
+		if missing("`threeparttable'") | missing(`"`note'"') file write `texhandle' _n "\end{tabular}" _n
+		if !missing("`threeparttable'") file write `texhandle' "\end{threeparttable}" _n
+		if !missing("`texdocument'") file write `texhandle' "\end{adjustbox}" _n "\end{table}" _n "\end{document}" _n
+		file close `texhandle'
+	}
+	else if `has_postfoot' {
+		write_tex_lines, texfile("`textmpfile'") span(`span') note(`"`note'"') lines(`macval(postfoot)')
+	}
 
 	* Write temporay tex file to disk and prepare success string
-  copy "`textmpfile'" "`texfile'" , `replace'
+	* (if append is used, the temporary file includes the content of the existing file)
+	if "`write_mode'" == "append" local replace "replace"
+	copy "`textmpfile'" "`texfile'" , `replace'
 
 	* Report file writes to users
-	local success_string `"Balance table saved in LaTeX format to: {browse "`texfile'":`texfile'}"'
+	if "`write_mode'" == "append" local saved "appended"
+	else                          local saved "saved"
+	local success_string `"Balance table `saved' in LaTeX format to: {browse "`texfile'":`texfile'}"'
 	if !missing("`texnotefile'") local success_string  ///
 	  `"`success_string' and note file saved in LaTeX format to: {browse "`texnotefile'":`texnotefile'}"'
 	noi di as result `"{phang}`success_string'{p_end}"'
 
 }
+end
+
+/*******************************************************************************
+  write_tex_lines: append lines of text specified by the user to the tex file
+	* lines() is either text without quotes, written as one line, or a list of
+	* quoted strings, each written as a separate line
+	* @span is replaced with the number of columns and @note with the table note
+*******************************************************************************/
+cap program drop 	write_tex_lines
+	program define	write_tex_lines
+
+	syntax, texfile(string) span(integer) [note(string) lines(string asis)]
+
+	* Text without quotes is a single line
+	if !strpos(`"`macval(lines)'"', `"""') local lines `"`"`macval(lines)'"'"'
+
+	tempname texhandle
+	file open `texhandle' using "`texfile'", text write append
+	foreach line of local lines {
+		* Write nothing for empty strings, as empty lines are not allowed between table rows
+		if !missing(`"`macval(line)'"') {
+			* Replace @note last, as the default note includes the command as specified by the user
+			local line : subinstr local line "@span" "`span'" , all
+			local line : subinstr local line "@note" `"`macval(note)'"' , all
+			file write `texhandle' `"`macval(line)'"' _n
+		}
+	}
+	file close `texhandle'
+
 end
 
 /*******************************************************************************
