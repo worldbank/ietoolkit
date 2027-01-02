@@ -41,7 +41,8 @@ qui {
 				                                                                ///
 				/*LaTeX panel options*/                                         ///
 				Append Fragment NOCOLTitles NOOBS                               ///
-				prehead(string asis) posthead(string asis) postfoot(string asis) ///
+				prehead(string asis) posthead(string asis)                      ///
+				prefoot(string asis) postfoot(string asis)                      ///
 				                                                                ///
         /*Deprecated names: still allowed for backward compatibility*/  ///
         GRPCodes GRPLabels(string) STARSNOadd TBLNONote                 ///
@@ -550,10 +551,11 @@ qui {
 		* Check options used to combine several tables (panels) in one tex file
 		local has_prehead  = !missing(`"`macval(prehead)'"')
 		local has_posthead = !missing(`"`macval(posthead)'"')
+		local has_prefoot  = !missing(`"`macval(prefoot)'"')
 		local has_postfoot = !missing(`"`macval(postfoot)'"')
 
-		if missing("`savetex'") & (!missing("`append'`fragment'`nocoltitles'`noobs'") | `has_prehead' | `has_posthead' | `has_postfoot') {
-			noi display as error "{phang}Options {input:append}, {input:fragment}, {input:nocoltitles}, {input:noobs}, {input:prehead()}, {input:posthead()} and {input:postfoot()} may only be used in combination with option {input:savetex()}.{p_end}"
+		if missing("`savetex'") & (!missing("`append'`fragment'`nocoltitles'`noobs'") | `has_prehead' | `has_posthead' | `has_prefoot' | `has_postfoot') {
+			noi display as error "{phang}Options {input:append}, {input:fragment}, {input:nocoltitles}, {input:noobs}, {input:prehead()}, {input:posthead()}, {input:prefoot()} and {input:postfoot()} may only be used in combination with option {input:savetex()}.{p_end}"
 			error 198
 		}
 		if !missing("`append'") & !missing(`"`replace'`savecsv'`savexlsx'`texnotefile'"') {
@@ -1225,7 +1227,7 @@ qui {
 				row_lbls(`"`ROW_LABELS'"') cl_used("`CLUSTER_USED'") ///
 				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace' ///
 				`append' `fragment' `nocoltitles' `noobs' prehead(`macval(prehead)') ///
-				posthead(`macval(posthead)') postfoot(`macval(postfoot)')
+				posthead(`macval(posthead)') prefoot(`macval(prefoot)') postfoot(`macval(postfoot)')
 		}
 }
 end
@@ -1593,11 +1595,12 @@ qui {
 	row_lbls(string) col_lbls(string) tot_lbl(string) ///
 	replace texnotefile(string) userinput(string) ///
 	append fragment nocoltitles NOOBS ///
-	prehead(string asis) posthead(string asis) postfoot(string asis)]
+	prehead(string asis) posthead(string asis) prefoot(string asis) postfoot(string asis)]
 
 	* Text specified by the user replaces the default text in the same position
 	local has_prehead  = !missing(`"`macval(prehead)'"')
 	local has_posthead = !missing(`"`macval(posthead)'"')
+	local has_prefoot  = !missing(`"`macval(prefoot)'"')
 	local has_postfoot = !missing(`"`macval(postfoot)'"')
 
 	* If total is used, add t to locals used when looping over desc stats
@@ -1991,15 +1994,25 @@ qui {
 	}
 
 	******************************************************************************
+	* Write text specified in prefoot()
+	******************************************************************************
+
+	if `has_prefoot' {
+		write_tex_lines, texfile("`textmpfile'") span(`span') note(`"`note'"') lines(`macval(prefoot)')
+	}
+
+	******************************************************************************
 	* Write onerow N (if applicable, and unless noobs is used)
 	******************************************************************************
 
 	if !missing("`onerow'") & missing("`noobs'") {
 
-    *Write a line before onerow observations
-		file open  `texhandle' using "`textmpfile'", text write append
-		file write `texhandle' "`mid_rule'" _n
-		file close `texhandle'
+		*Write a line before onerow observations, unless replaced by prefoot()
+		if !`has_prefoot' {
+			file open  `texhandle' using "`textmpfile'", text write append
+			file write `texhandle' "`mid_rule'" _n
+			file close `texhandle'
+		}
 
 		*Initiate the row local for the N row if onerow is not missing
 		local n_row  "Number of observations"

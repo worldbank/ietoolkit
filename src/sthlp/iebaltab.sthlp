@@ -106,6 +106,7 @@ will test for differences across the categories in {bf:groupvar}({it:varname}).
 {synopt: {bf:noobs}}Do not write the row with the number of observations created by {inp:onerow}{p_end}
 {synopt: {bf:prehead}({it:strlist})}Replace the LaTeX code before the column titles{p_end}
 {synopt: {bf:posthead}({it:strlist})}Replace the line after the column titles{p_end}
+{synopt: {bf:prefoot}({it:strlist})}Replace the line between the last row and the number of observations created by {inp:onerow}{p_end}
 {synopt: {bf:postfoot}({it:strlist})}Replace the LaTeX code after the last row, including the note{p_end}
 {synoptline}
 
@@ -422,7 +423,7 @@ Cannot be combined with {inp:replace}, {inp:savecsv()}, {inp:savexlsx()}, {inp:t
 {pstd}{bf:{ul:f}ragment} only writes the column titles and the rows of the table.
 The beginning of the table, the line at the top, the line at the bottom,
 the note and the end of the table are not written.
-Anything specified in {inp:prehead()}, {inp:posthead()} and {inp:postfoot()} is still written.
+Anything specified in {inp:prehead()}, {inp:posthead()}, {inp:prefoot()} and {inp:postfoot()} is still written.
 This is similar to the option with the same name in {inp:esttab}.
 Cannot be combined with {inp:texdocument}, {inp:texnotefile()}, {inp:texnotewidth()}, {inp:texcolwidth()}
 or the suboption {inp:threeparttable} in {inp:savetex()}.
@@ -438,13 +439,17 @@ Use it in tables with multiple panels to show the number of observations only on
 when it is the same in all panels. It only applies to {inp:savetex()}, and has no effect without {inp:onerow}.
 {p_end}
 
-{pstd}{bf:prehead}({it:strlist}), {bf:posthead}({it:strlist}) and {bf:postfoot}({it:strlist})
+{pstd}{bf:prehead}({it:strlist}), {bf:posthead}({it:strlist}), {bf:prefoot}({it:strlist}) and {bf:postfoot}({it:strlist})
 replace the LaTeX code that is written by default in each part of the table,
 similarly to the options with the same names in {inp:esttab}.
 {inp:prehead()} replaces everything before the column titles,
-{inp:posthead()} replaces the line between the column titles and the first row, and
+{inp:posthead()} replaces the line between the column titles and the first row,
+{inp:prefoot()} replaces the line between the last row (including the F-test row, if any)
+and the number of observations written by {inp:onerow}, and
 {inp:postfoot()} replaces everything after the last row, that is,
 the line at the bottom, the note and the end of the table.
+Without {inp:onerow}, or with {inp:noobs}, the text in {inp:prefoot()} is written after the last row, before the line at the bottom.
+Use {inp:prefoot()} to add rows with statistics that are not calculated by this command, such as another joint test.
 Each string in quotes is written on its own line, and an empty string, {inp:{c 34}{c 34}}, writes nothing.
 In the text, {inp:@span} is replaced with the number of columns in the table,
 and {inp:@note} is replaced with the text of the table note.

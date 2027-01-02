@@ -83,6 +83,7 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __noobs__ | Do not write the row with the number of observations created by `onerow` |
 | __prehead__(_strlist_) | Replace the LaTeX code before the column titles |
 | __posthead__(_strlist_) | Replace the line after the column titles |
+| __prefoot__(_strlist_) | Replace the line between the last row and the number of observations created by `onerow` |
 | __postfoot__(_strlist_) | Replace the LaTeX code after the last row, including the note |
 
 # Description
@@ -362,7 +363,7 @@ Cannot be combined with `replace`, `savecsv()`, `savexlsx()`, `texnotefile()` or
 __**f**ragment__ only writes the column titles and the rows of the table.
 The beginning of the table, the line at the top, the line at the bottom,
 the note and the end of the table are not written.
-Anything specified in `prehead()`, `posthead()` and `postfoot()` is still written.
+Anything specified in `prehead()`, `posthead()`, `prefoot()` and `postfoot()` is still written.
 This is similar to the option with the same name in `esttab`.
 Cannot be combined with `texdocument`, `texnotefile()`, `texnotewidth()`, `texcolwidth()`
 or the suboption `threeparttable` in `savetex()`.
@@ -375,13 +376,17 @@ that `onerow` adds to the end of the table, nor the line above it.
 Use it in tables with multiple panels to show the number of observations only once,
 when it is the same in all panels. It only applies to `savetex()`, and has no effect without `onerow`.
 
-__prehead__(_strlist_), __posthead__(_strlist_) and __postfoot__(_strlist_)
+__prehead__(_strlist_), __posthead__(_strlist_), __prefoot__(_strlist_) and __postfoot__(_strlist_)
 replace the LaTeX code that is written by default in each part of the table,
 similarly to the options with the same names in `esttab`.
 `prehead()` replaces everything before the column titles,
-`posthead()` replaces the line between the column titles and the first row, and
+`posthead()` replaces the line between the column titles and the first row,
+`prefoot()` replaces the line between the last row (including the F-test row, if any)
+and the number of observations written by `onerow`, and
 `postfoot()` replaces everything after the last row, that is,
 the line at the bottom, the note and the end of the table.
+Without `onerow`, or with `noobs`, the text in `prefoot()` is written after the last row, before the line at the bottom.
+Use `prefoot()` to add rows with statistics that are not calculated by this command, such as another joint test.
 Each string in quotes is written on its own line, and an empty string, `""`, writes nothing.
 In the text, `@span` is replaced with the number of columns in the table,
 and `@note` is replaced with the text of the table note.

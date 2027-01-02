@@ -33,7 +33,7 @@
     * Run tests
 
     * Tests for LaTeX tables with multiple panels: options append, fragment,
-    * nocoltitles, noobs, prehead(), posthead() and postfoot()
+    * nocoltitles, noobs, prehead(), posthead(), prefoot() and postfoot()
 
     sysuse auto, clear
     gen byte arm = mod(_n, 3)
@@ -155,6 +155,58 @@
     assert `r(n)' == 0
 
     ************
+    * prefoot(): replaces the line above the number of observations, and is
+    * written after the F-test. Without that row, it is written before the end
+
+    * Position of the first line in a file that starts with a string
+    cap program drop first_line_with
+    program define   first_line_with, rclass
+        args file string
+        tempname fh
+        local n 0
+        local first 0
+        file open `fh' using "`file'", read text
+        file read `fh' line
+        while r(eof) == 0 & `first' == 0 {
+            local ++n
+            if strpos(`"`macval(line)'"', "`string'") == 1 local first `n'
+            file read `fh' line
+        }
+        file close `fh'
+        return local n `first'
+    end
+
+    foreach opts in "onerow" "onerow ftest" "onerow noobs" "ftest" "" {
+
+        local obs_row = strpos("`opts'", "onerow") > 0 & strpos("`opts'", "noobs") == 0
+
+        iebaltab `balvars', groupvar(arm) savetex("`out'.tex") replace nonote `opts'
+        count_starts_with "`out'.tex" "\hline"
+        local hlines `r(n)'
+
+        iebaltab `balvars', groupvar(arm) savetex("`out'.tex") replace nonote `opts' ///
+            prefoot("PREFOOT @span" "PREFOOT line 2")
+        count_starts_with "`out'.tex" "PREFOOT"
+        assert `r(n)' == 2
+
+        * Only the line above the number of observations is replaced
+        count_starts_with "`out'.tex" "\hline"
+        assert `r(n)' == `hlines' - `obs_row'
+
+        foreach part in "price" "F-test" "PREFOOT line 2" "Number of observations" "\end{tabular}" {
+            first_line_with "`out'.tex" "`part'"
+            local line_`=strtoname("`part'")' `r(n)'
+        }
+        local prefoot `line_PREFOOT_line_2'
+        assert `prefoot' > `line_price'
+        assert `prefoot' > `line_F_test'
+        assert `prefoot' < `line__end_tabular_'
+        assert (`line_F_test' > 0) == (strpos("`opts'", "ftest") > 0)
+        assert (`line_Number_of_observations' > 0) == `obs_row'
+        if `obs_row' assert `prefoot' < `line_Number_of_observations'
+    }
+
+    ************
     * append
 
     * Creates the file if it does not exist
@@ -205,7 +257,7 @@
     * Incorrect use
 
     * LaTeX panel options without savetex()
-    foreach opt in "append" "fragment" "nocoltitles" "noobs" `"prehead("a")"' `"posthead("a")"' `"postfoot("a")"' {
+    foreach opt in "append" "fragment" "nocoltitles" "noobs" `"prehead("a")"' `"posthead("a")"' `"prefoot("a")"' `"postfoot("a")"' {
         cap iebaltab `balvars', groupvar(arm) browse `opt'
         assert _rc == 198
     }
