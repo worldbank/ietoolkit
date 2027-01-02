@@ -40,7 +40,7 @@ qui {
 				texcolwidth(string)                                             ///
 				                                                                ///
 				/*LaTeX panel options*/                                         ///
-				Append Fragment NOCOLTitles                                     ///
+				Append Fragment NOCOLTitles NOOBS                               ///
 				prehead(string asis) posthead(string asis) postfoot(string asis) ///
 				                                                                ///
         /*Deprecated names: still allowed for backward compatibility*/  ///
@@ -552,8 +552,8 @@ qui {
 		local has_posthead = !missing(`"`macval(posthead)'"')
 		local has_postfoot = !missing(`"`macval(postfoot)'"')
 
-		if missing("`savetex'") & (!missing("`append'`fragment'`nocoltitles'") | `has_prehead' | `has_posthead' | `has_postfoot') {
-			noi display as error "{phang}Options {input:append}, {input:fragment}, {input:nocoltitles}, {input:prehead()}, {input:posthead()} and {input:postfoot()} may only be used in combination with option {input:savetex()}.{p_end}"
+		if missing("`savetex'") & (!missing("`append'`fragment'`nocoltitles'`noobs'") | `has_prehead' | `has_posthead' | `has_postfoot') {
+			noi display as error "{phang}Options {input:append}, {input:fragment}, {input:nocoltitles}, {input:noobs}, {input:prehead()}, {input:posthead()} and {input:postfoot()} may only be used in combination with option {input:savetex()}.{p_end}"
 			error 198
 		}
 		if !missing("`append'") & !missing(`"`replace'`savecsv'`savexlsx'`texnotefile'"') {
@@ -1224,7 +1224,7 @@ qui {
 				col_lbls(`"`COLUMN_LABELS'"') tot_lbl("`tot_lbl'") ///
 				row_lbls(`"`ROW_LABELS'"') cl_used("`CLUSTER_USED'") ///
 				order_grp_codes(`ORDER_OF_GROUP_CODES') `replace' ///
-				`append' `fragment' `nocoltitles' prehead(`macval(prehead)') ///
+				`append' `fragment' `nocoltitles' `noobs' prehead(`macval(prehead)') ///
 				posthead(`macval(posthead)') postfoot(`macval(postfoot)')
 		}
 }
@@ -1592,7 +1592,7 @@ qui {
 	order_grp_codes(numlist) diformat(string) ///
 	row_lbls(string) col_lbls(string) tot_lbl(string) ///
 	replace texnotefile(string) userinput(string) ///
-	append fragment nocoltitles ///
+	append fragment nocoltitles NOOBS ///
 	prehead(string asis) posthead(string asis) postfoot(string asis)]
 
 	* Text specified by the user replaces the default text in the same position
@@ -1991,10 +1991,10 @@ qui {
 	}
 
 	******************************************************************************
-	* Write onerow N (if applicable)
+	* Write onerow N (if applicable, and unless noobs is used)
 	******************************************************************************
 
-	if !missing("`onerow'") {
+	if !missing("`onerow'") & missing("`noobs'") {
 
     *Write a line before onerow observations
 		file open  `texhandle' using "`textmpfile'", text write append

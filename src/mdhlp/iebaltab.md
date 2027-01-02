@@ -80,6 +80,7 @@ For a more descriptive discussion on the intended usage and work flow of this co
 | __**a**ppend__ | Add the table to the end of the `savetex()` file instead of replacing it |
 | __**f**ragment__ | Do not write the beginning and end of the LaTeX table, nor the note |
 | __**nocolt**itles__ | Do not write the column titles |
+| __noobs__ | Do not write the row with the number of observations created by `onerow` |
 | __prehead__(_strlist_) | Replace the LaTeX code before the column titles |
 | __posthead__(_strlist_) | Replace the line after the column titles |
 | __postfoot__(_strlist_) | Replace the LaTeX code after the last row, including the note |
@@ -368,6 +369,11 @@ or the suboption `threeparttable` in `savetex()`.
 
 __**nocolt**itles__ does not write the column titles nor the line below them.
 Anything specified in `posthead()` is still written.
+
+__noobs__ does not write the row with the number of observations (and clusters)
+that `onerow` adds to the end of the table, nor the line above it.
+Use it in tables with multiple panels to show the number of observations only once,
+when it is the same in all panels. It only applies to `savetex()`, and has no effect without `onerow`.
 
 __prehead__(_strlist_), __posthead__(_strlist_) and __postfoot__(_strlist_)
 replace the LaTeX code that is written by default in each part of the table,

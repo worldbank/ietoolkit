@@ -33,7 +33,7 @@
     * Run tests
 
     * Tests for LaTeX tables with multiple panels: options append, fragment,
-    * nocoltitles, prehead(), posthead() and postfoot()
+    * nocoltitles, noobs, prehead(), posthead() and postfoot()
 
     sysuse auto, clear
     gen byte arm = mod(_n, 3)
@@ -84,6 +84,24 @@
         count_in_file "`out'.tex" "`string'"
         assert `r(n)' == `expected'
     }
+
+    ************
+    * noobs: drops the rows that onerow adds, and the line above them
+
+    gen byte cl = mod(_n, 20)
+    foreach opts in "onerow" "onerow noobs" "noobs" {
+        local rows = "`opts'" == "onerow"
+        iebaltab `balvars', groupvar(arm) vce(cluster cl) savetex("`out'.tex") replace `opts'
+        foreach string in "Number of observations" "Number of clusters" {
+            count_in_file "`out'.tex" "`string'"
+            assert `r(n)' == `rows'
+        }
+        count_in_file "`out'.tex" "\hline"
+        local hlines_`=strtoname("`opts'")' `r(n)'
+    }
+    * Only the line above the rows is dropped. Without onerow, noobs has no effect
+    assert `hlines_onerow' == `hlines_onerow_noobs' + 1
+    assert `hlines_noobs'  == `hlines_onerow_noobs'
 
     ************
     * prehead(), posthead() and postfoot() each only replace their own part
@@ -187,7 +205,7 @@
     * Incorrect use
 
     * LaTeX panel options without savetex()
-    foreach opt in "append" "fragment" "nocoltitles" `"prehead("a")"' `"posthead("a")"' `"postfoot("a")"' {
+    foreach opt in "append" "fragment" "nocoltitles" "noobs" `"prehead("a")"' `"posthead("a")"' `"postfoot("a")"' {
         cap iebaltab `balvars', groupvar(arm) browse `opt'
         assert _rc == 198
     }

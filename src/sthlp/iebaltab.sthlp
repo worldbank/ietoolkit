@@ -103,6 +103,7 @@ will test for differences across the categories in {bf:groupvar}({it:varname}).
 {synopt: {bf:{ul:a}ppend}}Add the table to the end of the {inp:savetex()} file instead of replacing it{p_end}
 {synopt: {bf:{ul:f}ragment}}Do not write the beginning and end of the LaTeX table, nor the note{p_end}
 {synopt: {bf:{ul:nocolt}itles}}Do not write the column titles{p_end}
+{synopt: {bf:noobs}}Do not write the row with the number of observations created by {inp:onerow}{p_end}
 {synopt: {bf:prehead}({it:strlist})}Replace the LaTeX code before the column titles{p_end}
 {synopt: {bf:posthead}({it:strlist})}Replace the line after the column titles{p_end}
 {synopt: {bf:postfoot}({it:strlist})}Replace the LaTeX code after the last row, including the note{p_end}
@@ -429,6 +430,12 @@ or the suboption {inp:threeparttable} in {inp:savetex()}.
 
 {pstd}{bf:{ul:nocolt}itles} does not write the column titles nor the line below them.
 Anything specified in {inp:posthead()} is still written.
+{p_end}
+
+{pstd}{bf:noobs} does not write the row with the number of observations (and clusters)
+that {inp:onerow} adds to the end of the table, nor the line above it.
+Use it in tables with multiple panels to show the number of observations only once,
+when it is the same in all panels. It only applies to {inp:savetex()}, and has no effect without {inp:onerow}.
 {p_end}
 
 {pstd}{bf:prehead}({it:strlist}), {bf:posthead}({it:strlist}) and {bf:postfoot}({it:strlist})
